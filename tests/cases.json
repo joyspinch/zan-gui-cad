@@ -1,0 +1,12 @@
+{
+  "cad_cpu_raster3d": {
+    "arc": true,
+    "out": "tests/conformance/cad_cpu_raster3d.out",
+    "src": "tests/conformance/cad_cpu_raster3d.zan"
+  },
+  "runtime_gui_cad": {
+    "arc": true,
+    "out": "tests/conformance/runtime_gui_cad.out",
+    "src": "tests/conformance/runtime_gui_cad.zan"
+  }
+}
