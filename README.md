@@ -4,7 +4,7 @@ Cross-platform GPU-accelerated 2D engineering drafting & 3D B-Rep solid/assembly
 
 ## Local development
 
-Place this checkout at `packages/Zan.Gui.Cad` in your Zan project. The package manifest is [zan.pkg](zan.pkg) and the sources are under [src/](src/).
+Place this checkout at `.zan-packages/Zan.Gui.Cad` in your Zan project. The package manifest is [zan.pkg](zan.pkg) and the sources are under [src/](src/).
 
 Direct dependencies
 
