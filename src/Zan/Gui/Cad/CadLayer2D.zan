@@ -105,12 +105,9 @@ public class CadLayer2D {
         if (this.lineCap >= need) { return; }
         int nextCap = this.lineCap < 256 ? 256 : this.lineCap * 2;
         while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc(nextCap * 12 * 4);
+        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 48L));
         if (this.lineBuf != 0 && this.lineCount > 0) {
-            int nFloats = this.lineCount * 12;
-            Span<float> src = new Span<float>(this.lineBuf, nFloats);
-            Span<float> dst = new Span<float>(nb, nFloats);
-            for (int i = 0; i < nFloats; i++) { dst[i] = src[i]; }
+            NativeMemory.Copy(nb, this.lineBuf, (nint)((long)this.lineCount * 48L));
         }
         if (this.lineBuf != 0) { NativeMemory.Free(this.lineBuf); }
         this.lineBuf = nb;
@@ -121,12 +118,9 @@ public class CadLayer2D {
         if (this.arcCap >= need) { return; }
         int nextCap = this.arcCap < 128 ? 128 : this.arcCap * 2;
         while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc(nextCap * 14 * 4);
+        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 56L));
         if (this.arcBuf != 0 && this.arcCount > 0) {
-            int nFloats = this.arcCount * 14;
-            Span<float> src = new Span<float>(this.arcBuf, nFloats);
-            Span<float> dst = new Span<float>(nb, nFloats);
-            for (int i = 0; i < nFloats; i++) { dst[i] = src[i]; }
+            NativeMemory.Copy(nb, this.arcBuf, (nint)((long)this.arcCount * 56L));
         }
         if (this.arcBuf != 0) { NativeMemory.Free(this.arcBuf); }
         this.arcBuf = nb;
@@ -137,12 +131,9 @@ public class CadLayer2D {
         if (this.fillVertCap >= need) { return; }
         int nextCap = this.fillVertCap < 256 ? 256 : this.fillVertCap * 2;
         while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc(nextCap * 8 * 4);
+        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 32L));
         if (this.fillVertBuf != 0 && this.fillVertCount > 0) {
-            int nFloats = this.fillVertCount * 8;
-            Span<float> src = new Span<float>(this.fillVertBuf, nFloats);
-            Span<float> dst = new Span<float>(nb, nFloats);
-            for (int i = 0; i < nFloats; i++) { dst[i] = src[i]; }
+            NativeMemory.Copy(nb, this.fillVertBuf, (nint)((long)this.fillVertCount * 32L));
         }
         if (this.fillVertBuf != 0) { NativeMemory.Free(this.fillVertBuf); }
         this.fillVertBuf = nb;
@@ -153,11 +144,9 @@ public class CadLayer2D {
         if (this.fillIdxCap >= need) { return; }
         int nextCap = this.fillIdxCap < 512 ? 512 : this.fillIdxCap * 2;
         while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc(nextCap * 4);
+        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 4L));
         if (this.fillIdxBuf != 0 && this.fillIdxCount > 0) {
-            Span<int> src = new Span<int>(this.fillIdxBuf, this.fillIdxCount);
-            Span<int> dst = new Span<int>(nb, this.fillIdxCount);
-            for (int i = 0; i < this.fillIdxCount; i++) { dst[i] = src[i]; }
+            NativeMemory.Copy(nb, this.fillIdxBuf, (nint)((long)this.fillIdxCount * 4L));
         }
         if (this.fillIdxBuf != 0) { NativeMemory.Free(this.fillIdxBuf); }
         this.fillIdxBuf = nb;

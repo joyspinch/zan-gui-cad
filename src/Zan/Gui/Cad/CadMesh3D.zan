@@ -44,12 +44,9 @@ public class CadMesh3D {
         if (this.faceVertCap >= need) { return; }
         int nextCap = this.faceVertCap < 256 ? 256 : this.faceVertCap * 2;
         while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc(nextCap * 10 * 4);
+        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 40L));
         if (this.faceVertBuf != 0 && this.faceVertCount > 0) {
-            int nFloats = this.faceVertCount * 10;
-            Span<float> src = new Span<float>(this.faceVertBuf, nFloats);
-            Span<float> dst = new Span<float>(nb, nFloats);
-            for (int i = 0; i < nFloats; i++) { dst[i] = src[i]; }
+            NativeMemory.Copy(nb, this.faceVertBuf, (nint)((long)this.faceVertCount * 40L));
         }
         if (this.faceVertBuf != 0) { NativeMemory.Free(this.faceVertBuf); }
         this.faceVertBuf = nb;
@@ -60,11 +57,9 @@ public class CadMesh3D {
         if (this.faceIdxCap >= need) { return; }
         int nextCap = this.faceIdxCap < 512 ? 512 : this.faceIdxCap * 2;
         while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc(nextCap * 4);
+        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 4L));
         if (this.faceIdxBuf != 0 && this.faceIdxCount > 0) {
-            Span<int> src = new Span<int>(this.faceIdxBuf, this.faceIdxCount);
-            Span<int> dst = new Span<int>(nb, this.faceIdxCount);
-            for (int i = 0; i < this.faceIdxCount; i++) { dst[i] = src[i]; }
+            NativeMemory.Copy(nb, this.faceIdxBuf, (nint)((long)this.faceIdxCount * 4L));
         }
         if (this.faceIdxBuf != 0) { NativeMemory.Free(this.faceIdxBuf); }
         this.faceIdxBuf = nb;
@@ -75,12 +70,9 @@ public class CadMesh3D {
         if (this.edgeVertCap >= need) { return; }
         int nextCap = this.edgeVertCap < 256 ? 256 : this.edgeVertCap * 2;
         while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc(nextCap * 7 * 4);
+        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 28L));
         if (this.edgeVertBuf != 0 && this.edgeVertCount > 0) {
-            int nFloats = this.edgeVertCount * 7;
-            Span<float> src = new Span<float>(this.edgeVertBuf, nFloats);
-            Span<float> dst = new Span<float>(nb, nFloats);
-            for (int i = 0; i < nFloats; i++) { dst[i] = src[i]; }
+            NativeMemory.Copy(nb, this.edgeVertBuf, (nint)((long)this.edgeVertCount * 28L));
         }
         if (this.edgeVertBuf != 0) { NativeMemory.Free(this.edgeVertBuf); }
         this.edgeVertBuf = nb;

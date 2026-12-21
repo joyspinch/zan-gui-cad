@@ -201,48 +201,67 @@ internal static class CadSoftEngine {
         double ppx = (double)CadSoftEngine.pickPx + 0.5;
         double ppy = (double)CadSoftEngine.pickPy + 0.5;
         double rad = (double)CadSoftEngine.pickRadius;
+        double invZoom = 1.0 / zoom;
+        double ux = (ppx - hw) * invZoom;
+        double uy = (hh - ppy) * invZoom;
+        double lpx = (ux * c + uy * sn) - ox;
+        double lpy = (-ux * sn + uy * c) - oy;
+        double epsLocal = 2.0 * invZoom + (1.0 + Math.Abs(lpx) + Math.Abs(lpy)) * 1e-6;
 
         if (slot.HostFillIcount > 0 && slot.HostFillVerts != 0 && slot.HostFillIdx != 0) {
             Span<float> fv = new Span<float>(slot.HostFillVerts, slot.HostFillVcount * 8);
             Span<int> fi = new Span<int>(slot.HostFillIdx, slot.HostFillIcount);
+            int vCount = slot.HostFillVcount;
+            double minTriX = lpx - epsLocal;
+            double maxTriX = lpx + epsLocal;
+            double minTriY = lpy - epsLocal;
+            double maxTriY = lpy + epsLocal;
             for (int t = 0; t + 2 < slot.HostFillIcount; t = t + 3) {
                 int a = fi[t]; int b = fi[t + 1]; int d = fi[t + 2];
-                if (a < 0 || b < 0 || d < 0 || a >= slot.HostFillVcount || b >= slot.HostFillVcount || d >= slot.HostFillVcount) { continue; }
-                double ax = 0.0; double ay = 0.0; double bx = 0.0; double by = 0.0; double dx = 0.0; double dy = 0.0;
-                for (int k = 0; k < 3; k = k + 1) {
-                    int vi = k == 0 ? a : (k == 1 ? b : d);
-                    double wx = (double)fv[vi * 8] + ox;
-                    double wy = (double)fv[vi * 8 + 1] + oy;
-                    double sx = hw + (wx * c - wy * sn) * zoom;
-                    double sy = hh - (wx * sn + wy * c) * zoom;
-                    if (k == 0) { ax = sx; ay = sy; } else if (k == 1) { bx = sx; by = sy; } else { dx = sx; dy = sy; }
-                }
+                if ((uint)a >= (uint)vCount || (uint)b >= (uint)vCount || (uint)d >= (uint)vCount) { continue; }
+                int ao = a * 8; int bo = b * 8; int doff = d * 8;
+                double lax = (double)fv[ao]; double lbx = (double)fv[bo]; double ldx = (double)fv[doff];
+                if ((lax < minTriX && lbx < minTriX && ldx < minTriX) || (lax > maxTriX && lbx > maxTriX && ldx > maxTriX)) { continue; }
+                double lay = (double)fv[ao + 1]; double lby = (double)fv[bo + 1]; double ldy = (double)fv[doff + 1];
+                if ((lay < minTriY && lby < minTriY && ldy < minTriY) || (lay > maxTriY && lby > maxTriY && ldy > maxTriY)) { continue; }
+                double wax = lax + ox; double way = lay + oy;
+                double wbx = lbx + ox; double wby = lby + oy;
+                double wdx = ldx + ox; double wdy = ldy + oy;
+                double ax = hw + (wax * c - way * sn) * zoom; double ay = hh - (wax * sn + way * c) * zoom;
+                double bx = hw + (wbx * c - wby * sn) * zoom; double by = hh - (wbx * sn + wby * c) * zoom;
+                double dx = hw + (wdx * c - wdy * sn) * zoom; double dy = hh - (wdx * sn + wdy * c) * zoom;
                 double e0 = (bx - ax) * (ppy - ay) - (by - ay) * (ppx - ax);
                 double e1 = (dx - bx) * (ppy - by) - (dy - by) * (ppx - bx);
                 double e2 = (ax - dx) * (ppy - dy) - (ay - dy) * (ppx - dx);
                 bool inside = (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0);
-                if (inside) { CadSoftEngine.Offer2D((int)(fv[a * 8 + 6] + 0.5f), 0.0); }
+                if (inside) { CadSoftEngine.Offer2D((int)(fv[ao + 6] + 0.5f), 0.0); }
             }
         }
         if (slot.HostLineCount > 0 && slot.HostLines != 0) {
             Span<float> lines = new Span<float>(slot.HostLines, slot.HostLineCount * 12);
+            double minThreshLocal = (3.0 + rad) * invZoom + epsLocal;
             for (int i = 0; i < slot.HostLineCount; i = i + 1) {
                 int b = i * 12;
                 int id = (int)(lines[b + 6] + 0.5f);
                 if (id <= 0) { continue; }
-                double x0 = (double)lines[b] + ox;
-                double y0 = (double)lines[b + 1] + oy;
-                double x1 = (double)lines[b + 2] + ox;
-                double y1 = (double)lines[b + 3] + oy;
+                int flg = (int)(lines[b + 5] + 0.5f);
+                double wpx = (flg & 1) != 0 ? (double)lines[b + 4] * zoom : (double)lines[b + 4];
+                double thresh = (wpx < 6.0 ? 3.0 : wpx * 0.5) + rad;
+                double padL = wpx <= 6.0 ? minThreshLocal : (thresh * invZoom + epsLocal);
+                double lx0 = (double)lines[b];
+                double lx1 = (double)lines[b + 2];
+                if (lx0 <= lx1 ? (lpx < lx0 - padL || lpx > lx1 + padL) : (lpx < lx1 - padL || lpx > lx0 + padL)) { continue; }
+                double ly0 = (double)lines[b + 1];
+                double ly1 = (double)lines[b + 3];
+                if (ly0 <= ly1 ? (lpy < ly0 - padL || lpy > ly1 + padL) : (lpy < ly1 - padL || lpy > ly0 + padL)) { continue; }
+                double x0 = lx0 + ox; double y0 = ly0 + oy;
+                double x1 = lx1 + ox; double y1 = ly1 + oy;
                 double sx0 = hw + (x0 * c - y0 * sn) * zoom;
                 double sy0 = hh - (x0 * sn + y0 * c) * zoom;
                 double sx1 = hw + (x1 * c - y1 * sn) * zoom;
                 double sy1 = hh - (x1 * sn + y1 * c) * zoom;
-                int flg = (int)(lines[b + 5] + 0.5f);
-                double wpx = (flg & 1) != 0 ? (double)lines[b + 4] * zoom : (double)lines[b + 4];
-                if (wpx < 6.0) { wpx = 6.0; }
                 double dist = CadSoftEngine.SegDist(ppx, ppy, sx0, sy0, sx1, sy1);
-                if (dist <= wpx * 0.5 + rad) { CadSoftEngine.Offer2D(id, dist); }
+                if (dist <= thresh) { CadSoftEngine.Offer2D(id, dist); }
             }
         }
         if (slot.HostArcCount > 0 && slot.HostArcs != 0) {
@@ -259,26 +278,31 @@ internal static class CadSoftEngine {
                 double ry = Math.Abs((double)arcs[b + 3]) * zoom;
                 if (rx < 0.5) { rx = 0.5; }
                 if (ry < 0.5) { ry = 0.5; }
-                // 屏幕 → 椭圆局部（屏幕 y 向下，世界 y 向上；椭圆自身旋转 arcs[b+4] 叠加视图旋转）
-                double ang = (double)arcs[b + 4] + rotRad;
-                double ca = Math.Cos(ang);
-                double sa = Math.Sin(ang);
-                double qx = ppx - sx;
-                double qy = -(ppy - sy);
-                double lx = qx * ca + qy * sa;
-                double ly = -qx * sa + qy * ca;
-                double nrm = Math.Sqrt((lx / rx) * (lx / rx) + (ly / ry) * (ly / ry));
                 double rAvg = (rx + ry) * 0.5;
                 int flg = (int)(arcs[b + 12] + 0.5f);
                 double wpx = (flg & 1) != 0 ? (double)arcs[b + 7] * zoom : (double)arcs[b + 7];
                 if (wpx < 6.0) { wpx = 6.0; }
+                double thresh = wpx * 0.5 + rad;
+                double maxR = rx > ry ? rx : ry;
+                double maxScreenDist = maxR * (1.0 + thresh / rAvg) + 2.0;
+                double qx = ppx - sx;
+                if (qx > maxScreenDist || qx < -maxScreenDist) { continue; }
+                double qy = -(ppy - sy);
+                if (qy > maxScreenDist || qy < -maxScreenDist) { continue; }
+                // 屏幕 → 椭圆局部（屏幕 y 向下，世界 y 向上；椭圆自身旋转 arcs[b+4] 叠加视图旋转）
+                double ang = (double)arcs[b + 4] + rotRad;
+                double ca = Math.Cos(ang);
+                double sa = Math.Sin(ang);
+                double lx = qx * ca + qy * sa;
+                double ly = -qx * sa + qy * ca;
+                double nrm = Math.Sqrt((lx / rx) * (lx / rx) + (ly / ry) * (ly / ry));
                 double dist;
                 if ((flg & 8) != 0) {
                     dist = nrm <= 1.0 ? 0.0 : (nrm - 1.0) * rAvg;
                 } else {
                     dist = Math.Abs(nrm - 1.0) * rAvg;
                 }
-                if (dist > wpx * 0.5 + rad) { continue; }
+                if (dist > thresh) { continue; }
                 double sweep = (double)arcs[b + 6];
                 if (Math.Abs(sweep) < 6.2831) {
                     double a = Math.Atan2(ly / ry, lx / rx) - (double)arcs[b + 5];
