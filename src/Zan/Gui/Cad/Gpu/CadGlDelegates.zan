@@ -1,0 +1,32 @@
+namespace Zan.Gui.Cad.Gpu;
+
+// OpenGL / Metal 桥接函数指针委托集（单点声明，消除 29 个单行委托碎片文件）。
+internal delegate void CadGlBlitFboFn(int sx0, int sy0, int sx1, int sy1, int dx0, int dy0, int dx1, int dy1, uint mask, uint filter);
+internal delegate void CadGlBufferDataFn(uint target, nint size, nint data, uint usage);
+internal delegate void CadGlByteFn(byte a);
+internal delegate void CadGlDrawArraysFn(uint mode, int first, int count);
+internal delegate void CadGlDrawArraysInstFn(uint mode, int first, int count, int primcount);
+internal delegate void CadGlDrawElementsFn(uint mode, int count, uint type, nint indices);
+internal delegate void CadGlFboRbFn(uint target, uint attachment, uint rbTarget, uint renderbuffer);
+internal delegate void CadGlFourFloatFn(float a, float b, float c, float d);
+internal delegate void CadGlFourIntFn(int a, int b, int c, int d);
+internal delegate void CadGlFourUintFn(uint a, uint b, uint c, uint d);
+internal delegate void CadGlGenDelFn(int n, nint ids);
+internal delegate void CadGlGetIntFn(uint pname, nint data);
+internal delegate int CadGlGetLocFn(uint prog, nint name);
+internal delegate void CadGlIntFn(int a);
+internal delegate void CadGlRbStorageFn(uint target, uint internalFmt, int w, int h);
+internal delegate void CadGlRbStorageMsFn(uint target, int samples, uint internalFmt, int w, int h);
+internal delegate void CadGlReadPixelsFn(int x, int y, int w, int h, uint fmt, uint type, nint pixels);
+internal delegate void CadGlTwoFloatFn(float a, float b);
+internal delegate void CadGlTwoUintFn(uint a, uint b);
+internal delegate void CadGlUintFn(uint a);
+internal delegate void CadGlUintIntFn(uint a, int b);
+internal delegate nint CadGlUintRetPtrFn(uint a);
+internal delegate uint CadGlUintRetUintFn(uint a);
+internal delegate void CadGlUniform1iFn(int loc, int v0);
+internal delegate void CadGlUniform2fFn(int loc, float v0, float v1);
+internal delegate void CadGlUniform4fFn(int loc, float v0, float v1, float v2, float v3);
+internal delegate void CadGlUniformMat4Fn(int loc, int count, byte transpose, nint ptr);
+internal delegate void CadGlUniformVecFn(int loc, int count, nint ptr);
+internal delegate void CadGlVertexAttribPtrFn(uint idx, int size, uint type, byte norm, int stride, nint offset);
