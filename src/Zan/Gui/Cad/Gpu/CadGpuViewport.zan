@@ -66,3 +66,15 @@ public sealed class CadGpuViewport : IGpuViewport, IExternalTextureViewport {
         CadGlBridge.CpuBlitBitmap(surfaceId, nativeBitmap, x, y, w, h);
     }
 }
+
+internal struct CadGpuFrame {
+    public nint ApiPtr;
+    public uint Framebuffer;
+    public int Width;
+    public int Height;
+    public int ClipX;
+    public int ClipY;
+    public int ClipW;
+    public int ClipH;
+    public ulong Epoch;
+}
