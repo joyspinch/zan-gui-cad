@@ -120,7 +120,7 @@ internal static class CadSoftEngine {
             r.DepthWrite = true;
             r.CullMode = SoftRaster3D.CullNone;
             r.DrawLines(slot.HostEdgeVerts, slot.HostEdgeVcount, 7, 0, 3,
-                        slot.HostEdgeIcount > 0 ? slot.HostEdgeIdx : 0, slot.HostEdgeIcount);
+                        slot.HostEdgeIcount > 0 ? slot.HostEdgeIcount > 0 ? slot.HostEdgeIdx : 0 : 0, slot.HostEdgeIcount);
         }
         r.WriteIds = false;
         r.Blend = false;
@@ -266,23 +266,33 @@ internal static class CadSoftEngine {
         }
         if (slot.HostArcCount > 0 && slot.HostArcs != 0) {
             Span<float> arcs = new Span<float>(slot.HostArcs, slot.HostArcCount * 14);
+            double minBaseRL = 0.5 * invZoom;
             for (int i = 0; i < slot.HostArcCount; i = i + 1) {
                 int b = i * 14;
                 int id = (int)(arcs[b + 13] + 0.5f);
                 if (id <= 0) { continue; }
-                double x = (double)arcs[b] + ox;
-                double y = (double)arcs[b + 1] + oy;
-                double sx = hw + (x * c - y * sn) * zoom;
-                double sy = hh - (x * sn + y * c) * zoom;
-                double rx = Math.Abs((double)arcs[b + 2]) * zoom;
-                double ry = Math.Abs((double)arcs[b + 3]) * zoom;
-                if (rx < 0.5) { rx = 0.5; }
-                if (ry < 0.5) { ry = 0.5; }
-                double rAvg = (rx + ry) * 0.5;
+                double lcx = (double)arcs[b];
+                double lcy = (double)arcs[b + 1];
+                double rxL = Math.Abs((double)arcs[b + 2]);
+                double ryL = Math.Abs((double)arcs[b + 3]);
+                double maxRL = rxL > ryL ? rxL : ryL;
                 int flg = (int)(arcs[b + 12] + 0.5f);
                 double wpx = (flg & 1) != 0 ? (double)arcs[b + 7] * zoom : (double)arcs[b + 7];
                 if (wpx < 6.0) { wpx = 6.0; }
                 double thresh = wpx * 0.5 + rad;
+                double baseRL = maxRL < minBaseRL ? minBaseRL : maxRL;
+                double padArcL = baseRL + (2.0 * thresh + 3.0) * invZoom + epsLocal;
+                if (lpx < lcx - padArcL || lpx > lcx + padArcL || lpy < lcy - padArcL || lpy > lcy + padArcL) { continue; }
+
+                double x = lcx + ox;
+                double y = lcy + oy;
+                double sx = hw + (x * c - y * sn) * zoom;
+                double sy = hh - (x * sn + y * c) * zoom;
+                double rx = rxL * zoom;
+                double ry = ryL * zoom;
+                if (rx < 0.5) { rx = 0.5; }
+                if (ry < 0.5) { ry = 0.5; }
+                double rAvg = (rx + ry) * 0.5;
                 double maxR = rx > ry ? rx : ry;
                 double maxScreenDist = maxR * (1.0 + thresh / rAvg) + 2.0;
                 double qx = ppx - sx;

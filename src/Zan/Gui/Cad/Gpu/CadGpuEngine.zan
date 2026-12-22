@@ -123,13 +123,9 @@ internal static class CadGpuEngine {
     public static int Layer2DUploadLines(int layerId, nint data, int count) {
         CadLayerSlot slot = CadGpuState.GetLayer(layerId);
         if (slot == null || count < 0 || (count > 0 && data == 0)) { return 0; }
-        if (slot.HostLines != 0) {
-            NativeMemory.Free(slot.HostLines);
-            slot.HostLines = 0;
-        }
-        slot.HostLineCount = 0;
+        slot.ReleaseHostLines();
         if (count > 0) {
-            nint bytes = (nint)count * 48;
+            nint bytes = (nint)((long)count * 48L);
             slot.HostLines = NativeMemory.Alloc(bytes);
             if (slot.HostLines == 0) { return 0; }
             NativeMemory.Copy(slot.HostLines, data, bytes);
@@ -142,13 +138,9 @@ internal static class CadGpuEngine {
     public static int Layer2DUploadArcs(int layerId, nint data, int count) {
         CadLayerSlot slot = CadGpuState.GetLayer(layerId);
         if (slot == null || count < 0 || (count > 0 && data == 0)) { return 0; }
-        if (slot.HostArcs != 0) {
-            NativeMemory.Free(slot.HostArcs);
-            slot.HostArcs = 0;
-        }
-        slot.HostArcCount = 0;
+        slot.ReleaseHostArcs();
         if (count > 0) {
-            nint bytes = (nint)count * 56;
+            nint bytes = (nint)((long)count * 56L);
             slot.HostArcs = NativeMemory.Alloc(bytes);
             if (slot.HostArcs == 0) { return 0; }
             NativeMemory.Copy(slot.HostArcs, data, bytes);
@@ -162,19 +154,16 @@ internal static class CadGpuEngine {
         CadLayerSlot slot = CadGpuState.GetLayer(layerId);
         if (slot == null || vcount < 0 || icount < 0) { return 0; }
         if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
-        if (slot.HostFillVerts != 0) { NativeMemory.Free(slot.HostFillVerts); slot.HostFillVerts = 0; }
-        if (slot.HostFillIdx != 0) { NativeMemory.Free(slot.HostFillIdx); slot.HostFillIdx = 0; }
-        slot.HostFillVcount = 0;
-        slot.HostFillIcount = 0;
+        slot.ReleaseHostFills();
         if (vcount > 0) {
-            nint vbytes = (nint)vcount * 32;
+            nint vbytes = (nint)((long)vcount * 32L);
             slot.HostFillVerts = NativeMemory.Alloc(vbytes);
             if (slot.HostFillVerts == 0) { return 0; }
             NativeMemory.Copy(slot.HostFillVerts, verts, vbytes);
             slot.HostFillVcount = vcount;
         }
         if (icount > 0) {
-            nint ibytes = (nint)icount * 4;
+            nint ibytes = (nint)((long)icount * 4L);
             slot.HostFillIdx = NativeMemory.Alloc(ibytes);
             if (slot.HostFillIdx == 0) { return 0; }
             NativeMemory.Copy(slot.HostFillIdx, indices, ibytes);
@@ -182,6 +171,62 @@ internal static class CadGpuEngine {
         }
         slot.FillDirty = true;
         return 1;
+    }
+
+    public static int Layer2DBindLines(int layerId, nint data, int count) {
+        CadLayerSlot slot = CadGpuState.GetLayer(layerId);
+        if (slot == null || count < 0 || (count > 0 && data == 0)) { return 0; }
+        slot.ReleaseHostLines();
+        if (count > 0) {
+            slot.HostLines = data;
+            slot.HostLineCount = count;
+            slot.HostLinesBorrowed = true;
+        }
+        slot.LineDirty = true;
+        return 1;
+    }
+
+    public static int Layer2DBindArcs(int layerId, nint data, int count) {
+        CadLayerSlot slot = CadGpuState.GetLayer(layerId);
+        if (slot == null || count < 0 || (count > 0 && data == 0)) { return 0; }
+        slot.ReleaseHostArcs();
+        if (count > 0) {
+            slot.HostArcs = data;
+            slot.HostArcCount = count;
+            slot.HostArcsBorrowed = true;
+        }
+        slot.ArcDirty = true;
+        return 1;
+    }
+
+    public static int Layer2DBindFills(int layerId, nint verts, int vcount, nint indices, int icount) {
+        CadLayerSlot slot = CadGpuState.GetLayer(layerId);
+        if (slot == null || vcount < 0 || icount < 0) { return 0; }
+        if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
+        slot.ReleaseHostFills();
+        if (vcount > 0 || icount > 0) {
+            slot.HostFillVerts = vcount > 0 ? verts : 0;
+            slot.HostFillVcount = vcount;
+            slot.HostFillIdx = icount > 0 ? indices : 0;
+            slot.HostFillIcount = icount;
+            slot.HostFillBorrowed = true;
+        }
+        slot.FillDirty = true;
+        return 1;
+    }
+
+    public static void Layer2DRebindBorrowedPtr(int layerId, int kind, nint oldPtr, nint newPtr) {
+        CadLayerSlot slot = CadGpuState.GetLayer(layerId);
+        if (slot == null || oldPtr == 0) { return; }
+        if (kind == 0) {
+            if (slot.HostLinesBorrowed && slot.HostLines == oldPtr) { slot.HostLines = newPtr; }
+        } else if (kind == 1) {
+            if (slot.HostArcsBorrowed && slot.HostArcs == oldPtr) { slot.HostArcs = newPtr; }
+        } else if (kind == 2) {
+            if (slot.HostFillBorrowed && slot.HostFillVerts == oldPtr) { slot.HostFillVerts = newPtr; }
+        } else if (kind == 3) {
+            if (slot.HostFillBorrowed && slot.HostFillIdx == oldPtr) { slot.HostFillIdx = newPtr; }
+        }
     }
 
     private static void DrawLayer2DGl(
@@ -241,15 +286,25 @@ internal static class CadGpuEngine {
         int sw;
         int sh;
         if (!CadGlBridge.TryGetSurfaceSize(surfaceId, out sw, out sh)) { return; }
+        CadGpuState.EnsureTables();
         double c = Math.Cos(rotRad);
         double sn = Math.Sin(rotRad);
         double hw = (double)sw * 0.5;
         double hh = (double)sh * 0.5;
         double ox = slot.Ox - camX;
         double oy = slot.Oy - camY;
+        nint batchPtr = CadGpuState.CpuBatchScratchBuf;
+
+        float prevR = -1.0f;
+        float prevG = -1.0f;
+        float prevB = -1.0f;
+        float prevA = -1.0f;
+        int prevCol = 0;
 
         if (slot.HostLineCount > 0 && slot.HostLines != 0) {
             Span<float> lines = new Span<float>(slot.HostLines, slot.HostLineCount * 12);
+            Span<int> lbatch = new Span<int>(batchPtr, CadGpuState.CpuBatchCap * 6);
+            int bn = 0;
             for (int i = 0; i < slot.HostLineCount; i = i + 1) {
                 int b = i * 12;
                 double x0 = (double)lines[b] + ox;
@@ -263,29 +318,91 @@ internal static class CadGpuEngine {
                 int flg = (int)(lines[b + 5] + 0.5f);
                 int th = (int)(((flg & 1) != 0 ? ((double)lines[b + 4] * zoom) : (double)lines[b + 4]) + 0.5);
                 if (th < 1) { th = 1; }
-                int col = CadGpuState.Float4ToArgb(lines[b + 8], lines[b + 9], lines[b + 10], lines[b + 11]);
-                CadGlBridge.CpuDrawLine(surfaceId, sx0, sy0, sx1, sy1, col, th);
+                int pad = th + 2;
+                if ((sx0 < -pad && sx1 < -pad) || (sx0 >= sw + pad && sx1 >= sw + pad)
+                    || (sy0 < -pad && sy1 < -pad) || (sy0 >= sh + pad && sy1 >= sh + pad)) {
+                    continue;
+                }
+                float cr = lines[b + 8]; float cg = lines[b + 9]; float cb = lines[b + 10]; float ca = lines[b + 11];
+                int col;
+                if (cr == prevR && cg == prevG && cb == prevB && ca == prevA) {
+                    col = prevCol;
+                } else {
+                    col = CadGpuState.Float4ToArgb(cr, cg, cb, ca);
+                    prevR = cr; prevG = cg; prevB = cb; prevA = ca; prevCol = col;
+                }
+                int o = bn * 6;
+                lbatch[o + 0] = sx0;
+                lbatch[o + 1] = sy0;
+                lbatch[o + 2] = sx1;
+                lbatch[o + 3] = sy1;
+                lbatch[o + 4] = col;
+                lbatch[o + 5] = th;
+                bn = bn + 1;
+                if (bn == CadGpuState.CpuBatchCap) {
+                    CadGlBridge.CpuDrawLines(surfaceId, batchPtr, bn);
+                    bn = 0;
+                }
+            }
+            if (bn > 0) {
+                CadGlBridge.CpuDrawLines(surfaceId, batchPtr, bn);
             }
         }
         if (slot.HostArcCount > 0 && slot.HostArcs != 0) {
             Span<float> arcs = new Span<float>(slot.HostArcs, slot.HostArcCount * 14);
+            Span<int> cbatch = new Span<int>(batchPtr, CadGpuState.CpuBatchCap * 4);
+            int bn = 0;
             for (int i = 0; i < slot.HostArcCount; i = i + 1) {
                 int b = i * 14;
+                int r = (int)((double)arcs[b + 2] * zoom + 0.5);
+                if (r < 1) { continue; }
                 double x = (double)arcs[b] + ox;
                 double y = (double)arcs[b + 1] + oy;
                 int sx = (int)(hw + (x * c - y * sn) * zoom + 0.5);
                 int sy = (int)(hh - (x * sn + y * c) * zoom + 0.5);
-                int r = (int)((double)arcs[b + 2] * zoom + 0.5);
-                if (r < 1) { continue; }
                 int flg = (int)(arcs[b + 12] + 0.5f);
-                int col = CadGpuState.Float4ToArgb(arcs[b + 8], arcs[b + 9], arcs[b + 10], arcs[b + 11]);
                 if ((flg & 8) != 0) {
-                    CadGlBridge.CpuFillCircle(surfaceId, sx, sy, r, col);
+                    if (sx + r < 0 || sx - r >= sw || sy + r < 0 || sy - r >= sh) { continue; }
+                    float cr = arcs[b + 8]; float cg = arcs[b + 9]; float cb = arcs[b + 10]; float ca = arcs[b + 11];
+                    int col;
+                    if (cr == prevR && cg == prevG && cb == prevB && ca == prevA) {
+                        col = prevCol;
+                    } else {
+                        col = CadGpuState.Float4ToArgb(cr, cg, cb, ca);
+                        prevR = cr; prevG = cg; prevB = cb; prevA = ca; prevCol = col;
+                    }
+                    int o = bn * 4;
+                    cbatch[o + 0] = sx;
+                    cbatch[o + 1] = sy;
+                    cbatch[o + 2] = r;
+                    cbatch[o + 3] = col;
+                    bn = bn + 1;
+                    if (bn == CadGpuState.CpuBatchCap) {
+                        CadGlBridge.CpuFillCircles(surfaceId, batchPtr, bn);
+                        bn = 0;
+                    }
                 } else {
                     int th = (int)(((flg & 1) != 0 ? ((double)arcs[b + 7] * zoom) : (double)arcs[b + 7]) + 0.5);
                     if (th < 1) { th = 1; }
+                    int ext = r + th + 2;
+                    if (sx + ext < 0 || sx - ext >= sw || sy + ext < 0 || sy - ext >= sh) { continue; }
+                    if (bn > 0) {
+                        CadGlBridge.CpuFillCircles(surfaceId, batchPtr, bn);
+                        bn = 0;
+                    }
+                    float cr = arcs[b + 8]; float cg = arcs[b + 9]; float cb = arcs[b + 10]; float ca = arcs[b + 11];
+                    int col;
+                    if (cr == prevR && cg == prevG && cb == prevB && ca == prevA) {
+                        col = prevCol;
+                    } else {
+                        col = CadGpuState.Float4ToArgb(cr, cg, cb, ca);
+                        prevR = cr; prevG = cg; prevB = cb; prevA = ca; prevCol = col;
+                    }
                     CadGlBridge.CpuDrawCircle(surfaceId, sx, sy, r, col, th);
                 }
+            }
+            if (bn > 0) {
+                CadGlBridge.CpuFillCircles(surfaceId, batchPtr, bn);
             }
         }
     }
@@ -438,20 +555,16 @@ internal static class CadGpuEngine {
         CadMeshSlot slot = CadGpuState.GetMesh(meshId);
         if (slot == null || vcount < 0 || icount < 0) { return 0; }
         if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
-        if (slot.HostFaceVerts != 0) { NativeMemory.Free(slot.HostFaceVerts); slot.HostFaceVerts = 0; }
-        if (slot.HostFaceIdx != 0) { NativeMemory.Free(slot.HostFaceIdx); slot.HostFaceIdx = 0; }
-        slot.BoundsReady = false;
-        slot.HostFaceVcount = 0;
-        slot.HostFaceIcount = 0;
+        slot.ReleaseHostFaces();
         if (vcount > 0) {
-            nint vbytes = (nint)vcount * 40;
+            nint vbytes = (nint)((long)vcount * 40L);
             slot.HostFaceVerts = NativeMemory.Alloc(vbytes);
             if (slot.HostFaceVerts == 0) { return 0; }
             NativeMemory.Copy(slot.HostFaceVerts, verts, vbytes);
             slot.HostFaceVcount = vcount;
         }
         if (icount > 0) {
-            nint ibytes = (nint)icount * 4;
+            nint ibytes = (nint)((long)icount * 4L);
             slot.HostFaceIdx = NativeMemory.Alloc(ibytes);
             if (slot.HostFaceIdx == 0) { return 0; }
             NativeMemory.Copy(slot.HostFaceIdx, indices, ibytes);
@@ -466,19 +579,16 @@ internal static class CadGpuEngine {
         CadMeshSlot slot = CadGpuState.GetMesh(meshId);
         if (slot == null || vcount < 0 || icount < 0) { return 0; }
         if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
-        if (slot.HostEdgeVerts != 0) { NativeMemory.Free(slot.HostEdgeVerts); slot.HostEdgeVerts = 0; }
-        if (slot.HostEdgeIdx != 0) { NativeMemory.Free(slot.HostEdgeIdx); slot.HostEdgeIdx = 0; }
-        slot.HostEdgeVcount = 0;
-        slot.HostEdgeIcount = 0;
+        slot.ReleaseHostEdges();
         if (vcount > 0) {
-            nint vbytes = (nint)vcount * 28;
+            nint vbytes = (nint)((long)vcount * 28L);
             slot.HostEdgeVerts = NativeMemory.Alloc(vbytes);
             if (slot.HostEdgeVerts == 0) { return 0; }
             NativeMemory.Copy(slot.HostEdgeVerts, verts, vbytes);
             slot.HostEdgeVcount = vcount;
         }
         if (icount > 0) {
-            nint ibytes = (nint)icount * 4;
+            nint ibytes = (nint)((long)icount * 4L);
             slot.HostEdgeIdx = NativeMemory.Alloc(ibytes);
             if (slot.HostEdgeIdx == 0) { return 0; }
             NativeMemory.Copy(slot.HostEdgeIdx, indices, ibytes);
@@ -486,6 +596,53 @@ internal static class CadGpuEngine {
         }
         slot.EdgeDirty = true;
         return 1;
+    }
+
+    public static int Mesh3DBindFaces(int meshId, nint verts, int vcount, nint indices, int icount) {
+        CadSoftEngine.FlushPending();
+        CadMeshSlot slot = CadGpuState.GetMesh(meshId);
+        if (slot == null || vcount < 0 || icount < 0) { return 0; }
+        if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
+        slot.ReleaseHostFaces();
+        if (vcount > 0 || icount > 0) {
+            slot.HostFaceVerts = vcount > 0 ? verts : 0;
+            slot.HostFaceVcount = vcount;
+            slot.HostFaceIdx = icount > 0 ? indices : 0;
+            slot.HostFaceIcount = icount;
+            slot.HostFaceBorrowed = true;
+        }
+        slot.FaceDirty = true;
+        return 1;
+    }
+
+    public static int Mesh3DBindEdges(int meshId, nint verts, int vcount, nint indices, int icount) {
+        CadSoftEngine.FlushPending();
+        CadMeshSlot slot = CadGpuState.GetMesh(meshId);
+        if (slot == null || vcount < 0 || icount < 0) { return 0; }
+        if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
+        slot.ReleaseHostEdges();
+        if (vcount > 0 || icount > 0) {
+            slot.HostEdgeVerts = vcount > 0 ? verts : 0;
+            slot.HostEdgeVcount = vcount;
+            slot.HostEdgeIdx = icount > 0 ? indices : 0;
+            slot.HostEdgeIcount = icount;
+            slot.HostEdgeBorrowed = true;
+        }
+        slot.EdgeDirty = true;
+        return 1;
+    }
+
+    public static void Mesh3DRebindBorrowedPtr(int meshId, int kind, nint oldPtr, nint newPtr) {
+        CadSoftEngine.FlushPending();
+        CadMeshSlot slot = CadGpuState.GetMesh(meshId);
+        if (slot == null || oldPtr == 0) { return; }
+        if (kind == 0) {
+            if (slot.HostFaceBorrowed && slot.HostFaceVerts == oldPtr) { slot.HostFaceVerts = newPtr; }
+        } else if (kind == 1) {
+            if (slot.HostFaceBorrowed && slot.HostFaceIdx == oldPtr) { slot.HostFaceIdx = newPtr; }
+        } else if (kind == 2) {
+            if (slot.HostEdgeBorrowed && slot.HostEdgeVerts == oldPtr) { slot.HostEdgeVerts = newPtr; }
+        }
     }
 
     // --- 3D 视口 MSAA + Depth24Stencil8 通道 ---

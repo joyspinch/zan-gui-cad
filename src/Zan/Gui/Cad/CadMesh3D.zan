@@ -38,44 +38,57 @@ public class CadMesh3D {
         this.edgeVertCount = 0;
         this.facesDirty = true;
         this.edgesDirty = true;
+        if (this.handle > 0) {
+            CadNative.zan_gui_cad_mesh3d_bind_faces(this.handle, 0, 0, 0, 0);
+            CadNative.zan_gui_cad_mesh3d_bind_edges(this.handle, 0, 0, 0, 0);
+        }
+    }
+
+    private static int NextCap(int curCap, int minInit, int need) {
+        int c = curCap < minInit ? minInit : (curCap < 2048 ? curCap * 2 : curCap + (curCap >> 1));
+        while (c < need) {
+            c = c < 2048 ? c * 2 : c + (c >> 1);
+        }
+        return c;
+    }
+
+    private nint ReallocBuffer(nint oldBuf, int count, int newCap, long strideBytes, int rebindKind) {
+        if (newCap <= 0) {
+            if (this.handle > 0 && oldBuf != 0) {
+                CadNative.zan_gui_cad_mesh3d_rebind_ptr(this.handle, rebindKind, oldBuf, 0);
+            }
+            if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
+            return 0;
+        }
+        nint nb = NativeMemory.Alloc((nint)((long)newCap * strideBytes));
+        if (oldBuf != 0 && count > 0) {
+            NativeMemory.Copy(nb, oldBuf, (nint)((long)count * strideBytes));
+        }
+        if (this.handle > 0 && oldBuf != 0) {
+            CadNative.zan_gui_cad_mesh3d_rebind_ptr(this.handle, rebindKind, oldBuf, nb);
+        }
+        if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
+        return nb;
     }
 
     private void EnsureFaceVertCap(int need) {
         if (this.faceVertCap >= need) { return; }
-        int nextCap = this.faceVertCap < 256 ? 256 : this.faceVertCap * 2;
-        while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 40L));
-        if (this.faceVertBuf != 0 && this.faceVertCount > 0) {
-            NativeMemory.Copy(nb, this.faceVertBuf, (nint)((long)this.faceVertCount * 40L));
-        }
-        if (this.faceVertBuf != 0) { NativeMemory.Free(this.faceVertBuf); }
-        this.faceVertBuf = nb;
+        int nextCap = CadMesh3D.NextCap(this.faceVertCap, 256, need);
+        this.faceVertBuf = this.ReallocBuffer(this.faceVertBuf, this.faceVertCount, nextCap, 40L, 0);
         this.faceVertCap = nextCap;
     }
 
     private void EnsureFaceIdxCap(int need) {
         if (this.faceIdxCap >= need) { return; }
-        int nextCap = this.faceIdxCap < 512 ? 512 : this.faceIdxCap * 2;
-        while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 4L));
-        if (this.faceIdxBuf != 0 && this.faceIdxCount > 0) {
-            NativeMemory.Copy(nb, this.faceIdxBuf, (nint)((long)this.faceIdxCount * 4L));
-        }
-        if (this.faceIdxBuf != 0) { NativeMemory.Free(this.faceIdxBuf); }
-        this.faceIdxBuf = nb;
+        int nextCap = CadMesh3D.NextCap(this.faceIdxCap, 512, need);
+        this.faceIdxBuf = this.ReallocBuffer(this.faceIdxBuf, this.faceIdxCount, nextCap, 4L, 1);
         this.faceIdxCap = nextCap;
     }
 
     private void EnsureEdgeVertCap(int need) {
         if (this.edgeVertCap >= need) { return; }
-        int nextCap = this.edgeVertCap < 256 ? 256 : this.edgeVertCap * 2;
-        while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 28L));
-        if (this.edgeVertBuf != 0 && this.edgeVertCount > 0) {
-            NativeMemory.Copy(nb, this.edgeVertBuf, (nint)((long)this.edgeVertCount * 28L));
-        }
-        if (this.edgeVertBuf != 0) { NativeMemory.Free(this.edgeVertBuf); }
-        this.edgeVertBuf = nb;
+        int nextCap = CadMesh3D.NextCap(this.edgeVertCap, 256, need);
+        this.edgeVertBuf = this.ReallocBuffer(this.edgeVertBuf, this.edgeVertCount, nextCap, 28L, 2);
         this.edgeVertCap = nextCap;
     }
 
@@ -228,12 +241,24 @@ public class CadMesh3D {
     public void Upload() {
         if (this.handle <= 0) { return; }
         if (this.facesDirty) {
-            CadNative.zan_gui_cad_mesh3d_upload_faces(
+            if (this.faceVertCap - this.faceVertCount >= 512 && this.faceVertCap > this.faceVertCount + (this.faceVertCount >> 3)) {
+                this.faceVertBuf = this.ReallocBuffer(this.faceVertBuf, this.faceVertCount, this.faceVertCount, 40L, 0);
+                this.faceVertCap = this.faceVertCount;
+            }
+            if (this.faceIdxCap - this.faceIdxCount >= 512 && this.faceIdxCap > this.faceIdxCount + (this.faceIdxCount >> 3)) {
+                this.faceIdxBuf = this.ReallocBuffer(this.faceIdxBuf, this.faceIdxCount, this.faceIdxCount, 4L, 1);
+                this.faceIdxCap = this.faceIdxCount;
+            }
+            CadNative.zan_gui_cad_mesh3d_bind_faces(
                 this.handle, this.faceVertBuf, this.faceVertCount, this.faceIdxBuf, this.faceIdxCount);
             this.facesDirty = false;
         }
         if (this.edgesDirty) {
-            CadNative.zan_gui_cad_mesh3d_upload_edges(
+            if (this.edgeVertCap - this.edgeVertCount >= 512 && this.edgeVertCap > this.edgeVertCount + (this.edgeVertCount >> 3)) {
+                this.edgeVertBuf = this.ReallocBuffer(this.edgeVertBuf, this.edgeVertCount, this.edgeVertCount, 28L, 2);
+                this.edgeVertCap = this.edgeVertCount;
+            }
+            CadNative.zan_gui_cad_mesh3d_bind_edges(
                 this.handle, this.edgeVertBuf, this.edgeVertCount, 0, 0);
             this.edgesDirty = false;
         }

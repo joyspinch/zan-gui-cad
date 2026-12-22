@@ -16,6 +16,7 @@ internal sealed class CadMeshSlot {
     public int HostFaceVcount;
     public nint HostFaceIdx;
     public int HostFaceIcount;
+    public bool HostFaceBorrowed;
 
     // Cache local face bounds lazily. Edges are excluded from ID passes.
     internal bool BoundsReady;
@@ -68,21 +69,36 @@ internal sealed class CadMeshSlot {
     public int HostEdgeVcount;
     public nint HostEdgeIdx;
     public int HostEdgeIcount;
+    public bool HostEdgeBorrowed;
 
     public void ResetGlHandles() {
         FaceVao = 0u; FaceVbo = 0u; FaceEbo = 0u; FaceVcount = 0; FaceIcount = 0;
         EdgeVao = 0u; EdgeVbo = 0u; EdgeEbo = 0u; EdgeVcount = 0; EdgeIcount = 0;
     }
 
-    public void FreeHostBuffers() {
+    public void ReleaseHostFaces() {
         BoundsReady = false;
-        if (HostFaceVerts != 0) { NativeMemory.Free(HostFaceVerts); HostFaceVerts = 0; }
+        if (HostFaceVerts != 0 && !HostFaceBorrowed) { NativeMemory.Free(HostFaceVerts); }
+        if (HostFaceIdx != 0 && !HostFaceBorrowed) { NativeMemory.Free(HostFaceIdx); }
+        HostFaceVerts = 0;
         HostFaceVcount = 0;
-        if (HostFaceIdx != 0) { NativeMemory.Free(HostFaceIdx); HostFaceIdx = 0; }
+        HostFaceIdx = 0;
         HostFaceIcount = 0;
-        if (HostEdgeVerts != 0) { NativeMemory.Free(HostEdgeVerts); HostEdgeVerts = 0; }
+        HostFaceBorrowed = false;
+    }
+
+    public void ReleaseHostEdges() {
+        if (HostEdgeVerts != 0 && !HostEdgeBorrowed) { NativeMemory.Free(HostEdgeVerts); }
+        if (HostEdgeIdx != 0 && !HostEdgeBorrowed) { NativeMemory.Free(HostEdgeIdx); }
+        HostEdgeVerts = 0;
         HostEdgeVcount = 0;
-        if (HostEdgeIdx != 0) { NativeMemory.Free(HostEdgeIdx); HostEdgeIdx = 0; }
+        HostEdgeIdx = 0;
         HostEdgeIcount = 0;
+        HostEdgeBorrowed = false;
+    }
+
+    public void FreeHostBuffers() {
+        ReleaseHostFaces();
+        ReleaseHostEdges();
     }
 }

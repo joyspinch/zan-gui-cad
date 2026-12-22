@@ -66,12 +66,20 @@ internal static class CadGlBridge {
         GuiRuntime.DrawLine(surfaceId, x0, y0, x1, y1, argb, thickness);
     }
 
+    public static void CpuDrawLines(int surfaceId, nint dataPtr, int count) {
+        GuiRuntime.DrawLines(surfaceId, dataPtr, count);
+    }
+
     public static void CpuDrawCircle(int surfaceId, int cx, int cy, int radius, int argb, int thickness) {
         GuiRuntime.DrawCircle(surfaceId, cx, cy, radius, argb, thickness);
     }
 
     public static void CpuFillCircle(int surfaceId, int cx, int cy, int radius, int argb) {
         GuiRuntime.FillCircle(surfaceId, cx, cy, radius, argb);
+    }
+
+    public static void CpuFillCircles(int surfaceId, nint dataPtr, int count) {
+        GuiRuntime.FillCircles(surfaceId, dataPtr, count);
     }
 
     public static CadGlApi Bind(nint apiPtr) {

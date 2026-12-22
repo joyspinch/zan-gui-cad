@@ -97,6 +97,8 @@ internal static class CadGpuState {
     public static nint IdentMatBuf;
     public static nint Cam3ScratchBuf;
     public static nint PickReadBuf;
+    public static nint CpuBatchScratchBuf;
+    public const int CpuBatchCap = 256;
 
     public static void EnsureTables() {
         if (CadGpuState.Layers == null) {
@@ -114,6 +116,7 @@ internal static class CadGpuState {
             CadGpuState.IdentMatBuf = NativeMemory.Alloc(64);
             CadGpuState.Cam3ScratchBuf = NativeMemory.Alloc(16);
             CadGpuState.PickReadBuf = NativeMemory.Alloc(33 * 33 * 4);
+            CadGpuState.CpuBatchScratchBuf = NativeMemory.Alloc(CpuBatchCap * 6 * 4);
             NativeMemory.Fill(CadGpuState.IdentMatBuf, 0, 64);
             Span<float> id = new Span<float>(CadGpuState.IdentMatBuf, 16);
             id[0] = 1.0f; id[5] = 1.0f; id[10] = 1.0f; id[15] = 1.0f;

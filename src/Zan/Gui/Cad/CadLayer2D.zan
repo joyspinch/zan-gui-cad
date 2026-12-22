@@ -99,57 +99,65 @@ public class CadLayer2D {
         this.linesDirty = true;
         this.arcsDirty = true;
         this.fillsDirty = true;
+        if (this.handle > 0) {
+            CadNative.zan_gui_cad_layer2d_bind_lines(this.handle, 0, 0);
+            CadNative.zan_gui_cad_layer2d_bind_arcs(this.handle, 0, 0);
+            CadNative.zan_gui_cad_layer2d_bind_fills(this.handle, 0, 0, 0, 0);
+        }
+    }
+
+    private static int NextCap(int curCap, int minInit, int need) {
+        int c = curCap < minInit ? minInit : (curCap < 2048 ? curCap * 2 : curCap + (curCap >> 1));
+        while (c < need) {
+            c = c < 2048 ? c * 2 : c + (c >> 1);
+        }
+        return c;
+    }
+
+    private nint ReallocBuffer(nint oldBuf, int count, int newCap, long strideBytes, int rebindKind) {
+        if (newCap <= 0) {
+            if (this.handle > 0 && oldBuf != 0) {
+                CadNative.zan_gui_cad_layer2d_rebind_ptr(this.handle, rebindKind, oldBuf, 0);
+            }
+            if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
+            return 0;
+        }
+        nint nb = NativeMemory.Alloc((nint)((long)newCap * strideBytes));
+        if (oldBuf != 0 && count > 0) {
+            NativeMemory.Copy(nb, oldBuf, (nint)((long)count * strideBytes));
+        }
+        if (this.handle > 0 && oldBuf != 0) {
+            CadNative.zan_gui_cad_layer2d_rebind_ptr(this.handle, rebindKind, oldBuf, nb);
+        }
+        if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
+        return nb;
     }
 
     private void EnsureLineCap(int need) {
         if (this.lineCap >= need) { return; }
-        int nextCap = this.lineCap < 256 ? 256 : this.lineCap * 2;
-        while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 48L));
-        if (this.lineBuf != 0 && this.lineCount > 0) {
-            NativeMemory.Copy(nb, this.lineBuf, (nint)((long)this.lineCount * 48L));
-        }
-        if (this.lineBuf != 0) { NativeMemory.Free(this.lineBuf); }
-        this.lineBuf = nb;
+        int nextCap = CadLayer2D.NextCap(this.lineCap, 256, need);
+        this.lineBuf = this.ReallocBuffer(this.lineBuf, this.lineCount, nextCap, 48L, 0);
         this.lineCap = nextCap;
     }
 
     private void EnsureArcCap(int need) {
         if (this.arcCap >= need) { return; }
-        int nextCap = this.arcCap < 128 ? 128 : this.arcCap * 2;
-        while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 56L));
-        if (this.arcBuf != 0 && this.arcCount > 0) {
-            NativeMemory.Copy(nb, this.arcBuf, (nint)((long)this.arcCount * 56L));
-        }
-        if (this.arcBuf != 0) { NativeMemory.Free(this.arcBuf); }
-        this.arcBuf = nb;
+        int nextCap = CadLayer2D.NextCap(this.arcCap, 128, need);
+        this.arcBuf = this.ReallocBuffer(this.arcBuf, this.arcCount, nextCap, 56L, 1);
         this.arcCap = nextCap;
     }
 
     private void EnsureFillVertCap(int need) {
         if (this.fillVertCap >= need) { return; }
-        int nextCap = this.fillVertCap < 256 ? 256 : this.fillVertCap * 2;
-        while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 32L));
-        if (this.fillVertBuf != 0 && this.fillVertCount > 0) {
-            NativeMemory.Copy(nb, this.fillVertBuf, (nint)((long)this.fillVertCount * 32L));
-        }
-        if (this.fillVertBuf != 0) { NativeMemory.Free(this.fillVertBuf); }
-        this.fillVertBuf = nb;
+        int nextCap = CadLayer2D.NextCap(this.fillVertCap, 256, need);
+        this.fillVertBuf = this.ReallocBuffer(this.fillVertBuf, this.fillVertCount, nextCap, 32L, 2);
         this.fillVertCap = nextCap;
     }
 
     private void EnsureFillIdxCap(int need) {
         if (this.fillIdxCap >= need) { return; }
-        int nextCap = this.fillIdxCap < 512 ? 512 : this.fillIdxCap * 2;
-        while (nextCap < need) { nextCap *= 2; }
-        nint nb = NativeMemory.Alloc((nint)((long)nextCap * 4L));
-        if (this.fillIdxBuf != 0 && this.fillIdxCount > 0) {
-            NativeMemory.Copy(nb, this.fillIdxBuf, (nint)((long)this.fillIdxCount * 4L));
-        }
-        if (this.fillIdxBuf != 0) { NativeMemory.Free(this.fillIdxBuf); }
-        this.fillIdxBuf = nb;
+        int nextCap = CadLayer2D.NextCap(this.fillIdxCap, 512, need);
+        this.fillIdxBuf = this.ReallocBuffer(this.fillIdxBuf, this.fillIdxCount, nextCap, 4L, 3);
         this.fillIdxCap = nextCap;
     }
 
@@ -277,15 +285,31 @@ public class CadLayer2D {
     public void Upload() {
         if (this.handle <= 0) { return; }
         if (this.linesDirty) {
-            CadNative.zan_gui_cad_layer2d_upload_lines(this.handle, this.lineBuf, this.lineCount);
+            if (this.lineCap - this.lineCount >= 512 && this.lineCap > this.lineCount + (this.lineCount >> 3)) {
+                this.lineBuf = this.ReallocBuffer(this.lineBuf, this.lineCount, this.lineCount, 48L, 0);
+                this.lineCap = this.lineCount;
+            }
+            CadNative.zan_gui_cad_layer2d_bind_lines(this.handle, this.lineBuf, this.lineCount);
             this.linesDirty = false;
         }
         if (this.arcsDirty) {
-            CadNative.zan_gui_cad_layer2d_upload_arcs(this.handle, this.arcBuf, this.arcCount);
+            if (this.arcCap - this.arcCount >= 512 && this.arcCap > this.arcCount + (this.arcCount >> 3)) {
+                this.arcBuf = this.ReallocBuffer(this.arcBuf, this.arcCount, this.arcCount, 56L, 1);
+                this.arcCap = this.arcCount;
+            }
+            CadNative.zan_gui_cad_layer2d_bind_arcs(this.handle, this.arcBuf, this.arcCount);
             this.arcsDirty = false;
         }
         if (this.fillsDirty) {
-            CadNative.zan_gui_cad_layer2d_upload_fills(
+            if (this.fillVertCap - this.fillVertCount >= 512 && this.fillVertCap > this.fillVertCount + (this.fillVertCount >> 3)) {
+                this.fillVertBuf = this.ReallocBuffer(this.fillVertBuf, this.fillVertCount, this.fillVertCount, 32L, 2);
+                this.fillVertCap = this.fillVertCount;
+            }
+            if (this.fillIdxCap - this.fillIdxCount >= 512 && this.fillIdxCap > this.fillIdxCount + (this.fillIdxCount >> 3)) {
+                this.fillIdxBuf = this.ReallocBuffer(this.fillIdxBuf, this.fillIdxCount, this.fillIdxCount, 4L, 3);
+                this.fillIdxCap = this.fillIdxCount;
+            }
+            CadNative.zan_gui_cad_layer2d_bind_fills(
                 this.handle, this.fillVertBuf, this.fillVertCount, this.fillIdxBuf, this.fillIdxCount);
             this.fillsDirty = false;
         }

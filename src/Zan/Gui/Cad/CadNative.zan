@@ -38,6 +38,22 @@ internal static class CadNative {
         return CadGpuEngine.Layer2DUploadFills(layerId, verts, vcount, indices, icount);
     }
 
+    internal static int zan_gui_cad_layer2d_bind_lines(int layerId, nint data, int count) {
+        return CadGpuEngine.Layer2DBindLines(layerId, data, count);
+    }
+
+    internal static int zan_gui_cad_layer2d_bind_arcs(int layerId, nint data, int count) {
+        return CadGpuEngine.Layer2DBindArcs(layerId, data, count);
+    }
+
+    internal static int zan_gui_cad_layer2d_bind_fills(int layerId, nint verts, int vcount, nint indices, int icount) {
+        return CadGpuEngine.Layer2DBindFills(layerId, verts, vcount, indices, icount);
+    }
+
+    internal static void zan_gui_cad_layer2d_rebind_ptr(int layerId, int kind, nint oldPtr, nint newPtr) {
+        CadGpuEngine.Layer2DRebindBorrowedPtr(layerId, kind, oldPtr, newPtr);
+    }
+
     internal static void zan_gui_cad_layer2d_draw(int surfaceId, int layerId, double camX, double camY, double zoom, double rotRad) {
         CadGpuEngine.Layer2DDraw(surfaceId, layerId, camX, camY, zoom, rotRad);
     }
@@ -66,6 +82,18 @@ internal static class CadNative {
 
     internal static int zan_gui_cad_mesh3d_upload_edges(int meshId, nint verts, int vcount, nint indices, int icount) {
         return CadGpuEngine.Mesh3DUploadEdges(meshId, verts, vcount, indices, icount);
+    }
+
+    internal static int zan_gui_cad_mesh3d_bind_faces(int meshId, nint verts, int vcount, nint indices, int icount) {
+        return CadGpuEngine.Mesh3DBindFaces(meshId, verts, vcount, indices, icount);
+    }
+
+    internal static int zan_gui_cad_mesh3d_bind_edges(int meshId, nint verts, int vcount, nint indices, int icount) {
+        return CadGpuEngine.Mesh3DBindEdges(meshId, verts, vcount, indices, icount);
+    }
+
+    internal static void zan_gui_cad_mesh3d_rebind_ptr(int meshId, int kind, nint oldPtr, nint newPtr) {
+        CadGpuEngine.Mesh3DRebindBorrowedPtr(meshId, kind, oldPtr, newPtr);
     }
 
     internal static int zan_gui_cad_3d_begin(
