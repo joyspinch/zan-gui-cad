@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Zan.Gui.Cad;
 
-public class CadMesh3D {
+public class CadMesh3D : IDisposable {
     private int handle;
 
     private nint faceVertBuf;
@@ -61,6 +61,9 @@ public class CadMesh3D {
             return 0;
         }
         nint nb = NativeMemory.Alloc((nint)((long)newCap * strideBytes));
+        if (nb == 0) {
+            throw new InvalidOperationException("Out of native memory: CadMesh3D.ReallocBuffer");
+        }
         if (oldBuf != 0 && count > 0) {
             NativeMemory.Copy(nb, oldBuf, (nint)((long)count * strideBytes));
         }

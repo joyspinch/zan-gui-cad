@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Zan.Gui.Cad;
 
-public class CadLayer2D {
+public class CadLayer2D : IDisposable {
     private int handle;
     private double originX;
     private double originY;
@@ -123,6 +123,9 @@ public class CadLayer2D {
             return 0;
         }
         nint nb = NativeMemory.Alloc((nint)((long)newCap * strideBytes));
+        if (nb == 0) {
+            throw new InvalidOperationException("Out of native memory: CadLayer2D.ReallocBuffer");
+        }
         if (oldBuf != 0 && count > 0) {
             NativeMemory.Copy(nb, oldBuf, (nint)((long)count * strideBytes));
         }
