@@ -1,3 +1,4 @@
+using Zan.Gui.Cad.Gpu;
 using System;
 
 namespace Zan.Gui.Cad;
@@ -21,7 +22,7 @@ public static class CadViewport {
     }
 
     public static bool IsGpuAccelerated(int surfaceId) {
-        return CadNative.zan_gui_cad_is_gpu(surfaceId) != 0;
+        return CadGpuEngine.IsGpu(surfaceId) != 0;
     }
 
     // 最近一次 Begin3D 是否落到了 CPU 软光栅（GL 不可用的表面 / 平台）。
@@ -36,13 +37,13 @@ public static class CadViewport {
     }
 
     public static int MaxMsaaSamples() {
-        return CadNative.zan_gui_cad_max_samples();
+        return CadGpuEngine.MaxSamples();
     }
 
     public static void DrawGrid2D(
         int surfaceId, CadCamera2D cam, double minorWorldStep, int majorEvery,
         int bgArgb, int minorArgb, int majorArgb, int axisXArgb, int axisYArgb) {
-        CadNative.zan_gui_cad_draw_grid2d(
+        CadGpuEngine.DrawGrid2D(
             surfaceId, cam.CenterX, cam.CenterY, cam.Zoom,
             minorWorldStep, majorEvery,
             bgArgb, minorArgb, majorArgb, axisXArgb, axisYArgb);
@@ -53,23 +54,23 @@ public static class CadViewport {
         int clearArgb, int msaaSamples, CadCamera3D cam) {
         nint vp = CadViewport.EnsureVpMat();
         cam.BuildViewProj(w, h, vp);
-        return CadNative.zan_gui_cad_3d_begin(
+        return CadGpuEngine.Begin3D(
             surfaceId, x, y, w, h, clearArgb, msaaSamples, vp) != 0;
     }
 
     public static void ClearClipPlanes() {
-        CadNative.zan_gui_cad_3d_set_clip_planes(0, 0);
+        CadGpuEngine.SetClipPlanes3D(0, 0);
     }
 
     public static void SetClipPlane(float nx, float ny, float nz, float d) {
         nint buf = CadViewport.EnsureClipBuf();
         Span<float> p = new Span<float>(buf, 4);
         p[0] = nx; p[1] = ny; p[2] = nz; p[3] = d;
-        CadNative.zan_gui_cad_3d_set_clip_planes(buf, 1);
+        CadGpuEngine.SetClipPlanes3D(buf, 1);
     }
 
     public static void SetClipPlanes(nint planes4f, int count) {
-        CadNative.zan_gui_cad_3d_set_clip_planes(planes4f, count);
+        CadGpuEngine.SetClipPlanes3D(planes4f, count);
     }
 
     public static void DrawMesh3D(
@@ -77,38 +78,38 @@ public static class CadViewport {
         int h = mesh.Handle();
         if (h <= 0) { return; }
         mesh.Upload();
-        CadNative.zan_gui_cad_3d_draw_mesh(h, modelMat16, faceTintArgb, edgeArgb, flags, entityId);
+        CadGpuEngine.DrawMesh3D(h, modelMat16, faceTintArgb, edgeArgb, flags, entityId);
     }
 
     public static void End3D(int surfaceId) {
-        CadNative.zan_gui_cad_3d_end(surfaceId);
+        CadGpuEngine.End3D(surfaceId);
     }
 
     public static bool PickBegin(int surfaceId, int px, int py, int radiusPx) {
-        return CadNative.zan_gui_cad_pick_begin(surfaceId, px, py, radiusPx) != 0;
+        return CadGpuEngine.PickBegin(surfaceId, px, py, radiusPx) != 0;
     }
 
     public static void PickLayer2D(CadLayer2D layer, CadCamera2D cam) {
         int h = layer.Handle();
         if (h <= 0) { return; }
         layer.Upload();
-        CadNative.zan_gui_cad_pick_layer2d(h, cam.CenterX, cam.CenterY, cam.Zoom, cam.RotationRad);
+        CadGpuEngine.PickLayer2D(h, cam.CenterX, cam.CenterY, cam.Zoom, cam.RotationRad);
     }
 
     public static void PickBegin3D(int vx, int vy, int vw, int vh, CadCamera3D cam) {
         nint vp = CadViewport.EnsureVpMat();
         cam.BuildViewProj(vw, vh, vp);
-        CadNative.zan_gui_cad_pick_3d_begin(vx, vy, vw, vh, vp);
+        CadGpuEngine.PickBegin3D(vx, vy, vw, vh, vp);
     }
 
     public static void PickMesh3D(CadMesh3D mesh, nint modelMat16, int entityId) {
         int h = mesh.Handle();
         if (h <= 0) { return; }
         mesh.Upload();
-        CadNative.zan_gui_cad_pick_mesh3d(h, modelMat16, entityId);
+        CadGpuEngine.PickMesh3D(h, modelMat16, entityId);
     }
 
     public static int PickEnd() {
-        return CadNative.zan_gui_cad_pick_end();
+        return CadGpuEngine.PickEnd();
     }
 }

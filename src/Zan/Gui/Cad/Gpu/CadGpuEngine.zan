@@ -120,58 +120,8 @@ internal static class CadGpuEngine {
         slot.Oy = oy;
     }
 
-    public static int Layer2DUploadLines(int layerId, nint data, int count) {
-        CadLayerSlot slot = CadGpuState.GetLayer(layerId);
-        if (slot == null || count < 0 || (count > 0 && data == 0)) { return 0; }
-        slot.ReleaseHostLines();
-        if (count > 0) {
-            nint bytes = (nint)((long)count * 48L);
-            slot.HostLines = NativeMemory.Alloc(bytes);
-            if (slot.HostLines == 0) { return 0; }
-            NativeMemory.Copy(slot.HostLines, data, bytes);
-            slot.HostLineCount = count;
-        }
-        slot.LineDirty = true;
-        return 1;
-    }
 
-    public static int Layer2DUploadArcs(int layerId, nint data, int count) {
-        CadLayerSlot slot = CadGpuState.GetLayer(layerId);
-        if (slot == null || count < 0 || (count > 0 && data == 0)) { return 0; }
-        slot.ReleaseHostArcs();
-        if (count > 0) {
-            nint bytes = (nint)((long)count * 56L);
-            slot.HostArcs = NativeMemory.Alloc(bytes);
-            if (slot.HostArcs == 0) { return 0; }
-            NativeMemory.Copy(slot.HostArcs, data, bytes);
-            slot.HostArcCount = count;
-        }
-        slot.ArcDirty = true;
-        return 1;
-    }
 
-    public static int Layer2DUploadFills(int layerId, nint verts, int vcount, nint indices, int icount) {
-        CadLayerSlot slot = CadGpuState.GetLayer(layerId);
-        if (slot == null || vcount < 0 || icount < 0) { return 0; }
-        if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
-        slot.ReleaseHostFills();
-        if (vcount > 0) {
-            nint vbytes = (nint)((long)vcount * 32L);
-            slot.HostFillVerts = NativeMemory.Alloc(vbytes);
-            if (slot.HostFillVerts == 0) { return 0; }
-            NativeMemory.Copy(slot.HostFillVerts, verts, vbytes);
-            slot.HostFillVcount = vcount;
-        }
-        if (icount > 0) {
-            nint ibytes = (nint)((long)icount * 4L);
-            slot.HostFillIdx = NativeMemory.Alloc(ibytes);
-            if (slot.HostFillIdx == 0) { return 0; }
-            NativeMemory.Copy(slot.HostFillIdx, indices, ibytes);
-            slot.HostFillIcount = icount;
-        }
-        slot.FillDirty = true;
-        return 1;
-    }
 
     public static int Layer2DBindLines(int layerId, nint data, int count) {
         CadLayerSlot slot = CadGpuState.GetLayer(layerId);
@@ -550,53 +500,7 @@ internal static class CadGpuEngine {
         slot.Used = false;
     }
 
-    public static int Mesh3DUploadFaces(int meshId, nint verts, int vcount, nint indices, int icount) {
-        CadSoftEngine.FlushPending();
-        CadMeshSlot slot = CadGpuState.GetMesh(meshId);
-        if (slot == null || vcount < 0 || icount < 0) { return 0; }
-        if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
-        slot.ReleaseHostFaces();
-        if (vcount > 0) {
-            nint vbytes = (nint)((long)vcount * 40L);
-            slot.HostFaceVerts = NativeMemory.Alloc(vbytes);
-            if (slot.HostFaceVerts == 0) { return 0; }
-            NativeMemory.Copy(slot.HostFaceVerts, verts, vbytes);
-            slot.HostFaceVcount = vcount;
-        }
-        if (icount > 0) {
-            nint ibytes = (nint)((long)icount * 4L);
-            slot.HostFaceIdx = NativeMemory.Alloc(ibytes);
-            if (slot.HostFaceIdx == 0) { return 0; }
-            NativeMemory.Copy(slot.HostFaceIdx, indices, ibytes);
-            slot.HostFaceIcount = icount;
-        }
-        slot.FaceDirty = true;
-        return 1;
-    }
 
-    public static int Mesh3DUploadEdges(int meshId, nint verts, int vcount, nint indices, int icount) {
-        CadSoftEngine.FlushPending();
-        CadMeshSlot slot = CadGpuState.GetMesh(meshId);
-        if (slot == null || vcount < 0 || icount < 0) { return 0; }
-        if ((vcount > 0 && verts == 0) || (icount > 0 && indices == 0)) { return 0; }
-        slot.ReleaseHostEdges();
-        if (vcount > 0) {
-            nint vbytes = (nint)((long)vcount * 28L);
-            slot.HostEdgeVerts = NativeMemory.Alloc(vbytes);
-            if (slot.HostEdgeVerts == 0) { return 0; }
-            NativeMemory.Copy(slot.HostEdgeVerts, verts, vbytes);
-            slot.HostEdgeVcount = vcount;
-        }
-        if (icount > 0) {
-            nint ibytes = (nint)((long)icount * 4L);
-            slot.HostEdgeIdx = NativeMemory.Alloc(ibytes);
-            if (slot.HostEdgeIdx == 0) { return 0; }
-            NativeMemory.Copy(slot.HostEdgeIdx, indices, ibytes);
-            slot.HostEdgeIcount = icount;
-        }
-        slot.EdgeDirty = true;
-        return 1;
-    }
 
     public static int Mesh3DBindFaces(int meshId, nint verts, int vcount, nint indices, int icount) {
         CadSoftEngine.FlushPending();

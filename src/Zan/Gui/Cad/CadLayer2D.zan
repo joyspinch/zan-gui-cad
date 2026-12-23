@@ -1,3 +1,4 @@
+using Zan.Gui.Cad.Gpu;
 using System;
 using System.Collections.Generic;
 
@@ -27,7 +28,7 @@ public class CadLayer2D : IDisposable {
     private bool fillsDirty;
 
     public CadLayer2D() {
-        this.handle = CadNative.zan_gui_cad_layer2d_create();
+        this.handle = CadGpuEngine.Layer2DCreate();
         this.originX = 0.0;
         this.originY = 0.0;
         this.lineBuf = 0; this.lineCount = 0; this.lineCap = 0; this.linesDirty = false;
@@ -51,7 +52,7 @@ public class CadLayer2D : IDisposable {
         this.originX = ox;
         this.originY = oy;
         if (this.handle > 0) {
-            CadNative.zan_gui_cad_layer2d_set_origin(this.handle, ox, oy);
+            CadGpuEngine.Layer2DSetOrigin(this.handle, ox, oy);
         }
     }
 
@@ -100,9 +101,9 @@ public class CadLayer2D : IDisposable {
         this.arcsDirty = true;
         this.fillsDirty = true;
         if (this.handle > 0) {
-            CadNative.zan_gui_cad_layer2d_bind_lines(this.handle, 0, 0);
-            CadNative.zan_gui_cad_layer2d_bind_arcs(this.handle, 0, 0);
-            CadNative.zan_gui_cad_layer2d_bind_fills(this.handle, 0, 0, 0, 0);
+            CadGpuEngine.Layer2DBindLines(this.handle, 0, 0);
+            CadGpuEngine.Layer2DBindArcs(this.handle, 0, 0);
+            CadGpuEngine.Layer2DBindFills(this.handle, 0, 0, 0, 0);
         }
     }
 
@@ -117,7 +118,7 @@ public class CadLayer2D : IDisposable {
     private nint ReallocBuffer(nint oldBuf, int count, int newCap, long strideBytes, int rebindKind) {
         if (newCap <= 0) {
             if (this.handle > 0 && oldBuf != 0) {
-                CadNative.zan_gui_cad_layer2d_rebind_ptr(this.handle, rebindKind, oldBuf, 0);
+                CadGpuEngine.Layer2DRebindBorrowedPtr(this.handle, rebindKind, oldBuf, 0);
             }
             if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
             return 0;
@@ -130,7 +131,7 @@ public class CadLayer2D : IDisposable {
             NativeMemory.Copy(nb, oldBuf, (nint)((long)count * strideBytes));
         }
         if (this.handle > 0 && oldBuf != 0) {
-            CadNative.zan_gui_cad_layer2d_rebind_ptr(this.handle, rebindKind, oldBuf, nb);
+            CadGpuEngine.Layer2DRebindBorrowedPtr(this.handle, rebindKind, oldBuf, nb);
         }
         if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
         return nb;
@@ -292,7 +293,7 @@ public class CadLayer2D : IDisposable {
                 this.lineBuf = this.ReallocBuffer(this.lineBuf, this.lineCount, this.lineCount, 48L, 0);
                 this.lineCap = this.lineCount;
             }
-            CadNative.zan_gui_cad_layer2d_bind_lines(this.handle, this.lineBuf, this.lineCount);
+            CadGpuEngine.Layer2DBindLines(this.handle, this.lineBuf, this.lineCount);
             this.linesDirty = false;
         }
         if (this.arcsDirty) {
@@ -300,7 +301,7 @@ public class CadLayer2D : IDisposable {
                 this.arcBuf = this.ReallocBuffer(this.arcBuf, this.arcCount, this.arcCount, 56L, 1);
                 this.arcCap = this.arcCount;
             }
-            CadNative.zan_gui_cad_layer2d_bind_arcs(this.handle, this.arcBuf, this.arcCount);
+            CadGpuEngine.Layer2DBindArcs(this.handle, this.arcBuf, this.arcCount);
             this.arcsDirty = false;
         }
         if (this.fillsDirty) {
@@ -312,7 +313,7 @@ public class CadLayer2D : IDisposable {
                 this.fillIdxBuf = this.ReallocBuffer(this.fillIdxBuf, this.fillIdxCount, this.fillIdxCount, 4L, 3);
                 this.fillIdxCap = this.fillIdxCount;
             }
-            CadNative.zan_gui_cad_layer2d_bind_fills(
+            CadGpuEngine.Layer2DBindFills(
                 this.handle, this.fillVertBuf, this.fillVertCount, this.fillIdxBuf, this.fillIdxCount);
             this.fillsDirty = false;
         }
@@ -321,13 +322,13 @@ public class CadLayer2D : IDisposable {
     public void Draw(int surfaceId, CadCamera2D cam) {
         if (this.handle <= 0) { return; }
         if (this.linesDirty || this.arcsDirty || this.fillsDirty) { this.Upload(); }
-        CadNative.zan_gui_cad_layer2d_draw(
+        CadGpuEngine.Layer2DDraw(
             surfaceId, this.handle, cam.CenterX, cam.CenterY, cam.Zoom, cam.RotationRad);
     }
 
     public void Dispose() {
         if (this.handle > 0) {
-            CadNative.zan_gui_cad_layer2d_destroy(this.handle);
+            CadGpuEngine.Layer2DDestroy(this.handle);
             this.handle = 0;
         }
         if (this.lineBuf != 0) { NativeMemory.Free(this.lineBuf); this.lineBuf = 0; }

@@ -145,9 +145,6 @@ internal static class CadSoftEngine {
         CadGlBridge.CpuBlitBitmap(surfaceId, CadSoftEngine.view.PresentScaled(w, h), x, y, w, h);
     }
 
-    // 最近一次 CPU 3D 帧的统计（测试 / 诊断用）。
-    public static int LastTriangles() { return CadSoftEngine.view == null ? 0 : CadSoftEngine.view.TrianglesDrawn; }
-    public static int LastLines() { return CadSoftEngine.view == null ? 0 : CadSoftEngine.view.LinesDrawn; }
 
     // ---- 拾取 ----
 

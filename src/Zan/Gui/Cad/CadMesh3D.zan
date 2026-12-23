@@ -1,3 +1,4 @@
+using Zan.Gui.Cad.Gpu;
 using System;
 using System.Collections.Generic;
 
@@ -20,7 +21,7 @@ public class CadMesh3D : IDisposable {
     private bool edgesDirty;
 
     public CadMesh3D() {
-        this.handle = CadNative.zan_gui_cad_mesh3d_create();
+        this.handle = CadGpuEngine.Mesh3DCreate();
         this.faceVertBuf = 0; this.faceVertCount = 0; this.faceVertCap = 0;
         this.faceIdxBuf = 0; this.faceIdxCount = 0; this.faceIdxCap = 0;
         this.facesDirty = false;
@@ -39,8 +40,8 @@ public class CadMesh3D : IDisposable {
         this.facesDirty = true;
         this.edgesDirty = true;
         if (this.handle > 0) {
-            CadNative.zan_gui_cad_mesh3d_bind_faces(this.handle, 0, 0, 0, 0);
-            CadNative.zan_gui_cad_mesh3d_bind_edges(this.handle, 0, 0, 0, 0);
+            CadGpuEngine.Mesh3DBindFaces(this.handle, 0, 0, 0, 0);
+            CadGpuEngine.Mesh3DBindEdges(this.handle, 0, 0, 0, 0);
         }
     }
 
@@ -55,7 +56,7 @@ public class CadMesh3D : IDisposable {
     private nint ReallocBuffer(nint oldBuf, int count, int newCap, long strideBytes, int rebindKind) {
         if (newCap <= 0) {
             if (this.handle > 0 && oldBuf != 0) {
-                CadNative.zan_gui_cad_mesh3d_rebind_ptr(this.handle, rebindKind, oldBuf, 0);
+                CadGpuEngine.Mesh3DRebindBorrowedPtr(this.handle, rebindKind, oldBuf, 0);
             }
             if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
             return 0;
@@ -68,7 +69,7 @@ public class CadMesh3D : IDisposable {
             NativeMemory.Copy(nb, oldBuf, (nint)((long)count * strideBytes));
         }
         if (this.handle > 0 && oldBuf != 0) {
-            CadNative.zan_gui_cad_mesh3d_rebind_ptr(this.handle, rebindKind, oldBuf, nb);
+            CadGpuEngine.Mesh3DRebindBorrowedPtr(this.handle, rebindKind, oldBuf, nb);
         }
         if (oldBuf != 0) { NativeMemory.Free(oldBuf); }
         return nb;
@@ -252,7 +253,7 @@ public class CadMesh3D : IDisposable {
                 this.faceIdxBuf = this.ReallocBuffer(this.faceIdxBuf, this.faceIdxCount, this.faceIdxCount, 4L, 1);
                 this.faceIdxCap = this.faceIdxCount;
             }
-            CadNative.zan_gui_cad_mesh3d_bind_faces(
+            CadGpuEngine.Mesh3DBindFaces(
                 this.handle, this.faceVertBuf, this.faceVertCount, this.faceIdxBuf, this.faceIdxCount);
             this.facesDirty = false;
         }
@@ -261,7 +262,7 @@ public class CadMesh3D : IDisposable {
                 this.edgeVertBuf = this.ReallocBuffer(this.edgeVertBuf, this.edgeVertCount, this.edgeVertCount, 28L, 2);
                 this.edgeVertCap = this.edgeVertCount;
             }
-            CadNative.zan_gui_cad_mesh3d_bind_edges(
+            CadGpuEngine.Mesh3DBindEdges(
                 this.handle, this.edgeVertBuf, this.edgeVertCount, 0, 0);
             this.edgesDirty = false;
         }
@@ -269,7 +270,7 @@ public class CadMesh3D : IDisposable {
 
     public void Dispose() {
         if (this.handle > 0) {
-            CadNative.zan_gui_cad_mesh3d_destroy(this.handle);
+            CadGpuEngine.Mesh3DDestroy(this.handle);
             this.handle = 0;
         }
         if (this.faceVertBuf != 0) { NativeMemory.Free(this.faceVertBuf); this.faceVertBuf = 0; }
