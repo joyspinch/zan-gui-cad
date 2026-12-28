@@ -18,7 +18,7 @@ internal static class CadGpuState {
     public static ulong CurEpoch;
     public static int MaxSamples;
     public static uint EmptyVao;
-    private static CadGlApi lastGl;
+    private static CadGlApi? lastGl = null;
     private static bool cleanupRegistered;
 
     // 6 套 CAD 着色器与 uniform 位置缓存
@@ -123,14 +123,14 @@ internal static class CadGpuState {
         }
     }
 
-    public static CadLayerSlot GetLayer(int id) {
+    public static CadLayerSlot? GetLayer(int id) {
         CadGpuState.EnsureTables();
         if (id < 1 || id > MaxLayers2D) { return null; }
         CadLayerSlot slot = CadGpuState.Layers[id - 1];
         return (slot != null && slot.Used) ? slot : null;
     }
 
-    public static CadMeshSlot GetMesh(int id) {
+    public static CadMeshSlot? GetMesh(int id) {
         CadGpuState.EnsureTables();
         if (id < 1 || id > MaxMeshes3D) { return null; }
         CadMeshSlot slot = CadGpuState.Meshes[id - 1];
@@ -222,7 +222,7 @@ internal static class CadGpuState {
 
     public static void OnGpuCleanup(int surfaceId) {
         if (surfaceId != -1) { return; }
-        CadGlApi gl = CadGpuState.lastGl;
+        CadGlApi? gl = CadGpuState.lastGl;
         if (gl != null && CadGpuState.Ready) {
             CadGpuState.DrainPendingDeletes(gl);
             if (CadGpuState.Layers != null) {

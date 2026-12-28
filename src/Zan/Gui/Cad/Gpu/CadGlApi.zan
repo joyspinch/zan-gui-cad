@@ -1,58 +1,88 @@
 namespace Zan.Gui.Cad.Gpu;
 
 internal sealed class CadGlApi {
+    private static void NoopBlitFbo(int sx0, int sy0, int sx1, int sy1, int dx0, int dy0, int dx1, int dy1, uint mask, uint filter) { }
+    private static void NoopBufferData(uint target, nint size, nint data, uint usage) { }
+    private static void NoopByte(byte a) { }
+    private static void NoopDrawArrays(uint mode, int first, int count) { }
+    private static void NoopDrawArraysInst(uint mode, int first, int count, int primcount) { }
+    private static void NoopDrawElements(uint mode, int count, uint type, nint indices) { }
+    private static void NoopFboRb(uint target, uint attachment, uint rbTarget, uint renderbuffer) { }
+    private static void NoopFourFloat(float a, float b, float c, float d) { }
+    private static void NoopFourInt(int a, int b, int c, int d) { }
+    private static void NoopFourUint(uint a, uint b, uint c, uint d) { }
+    private static void NoopGenDel(int n, nint ids) { }
+    private static void NoopGetInt(uint pname, nint data) { }
+    private static int NoopGetLoc(uint prog, nint name) { return -1; }
+    private static void NoopInt(int a) { }
+    private static void NoopRbStorage(uint target, uint internalFmt, int w, int h) { }
+    private static void NoopRbStorageMs(uint target, int samples, uint internalFmt, int w, int h) { }
+    private static void NoopReadPixels(int x, int y, int w, int h, uint fmt, uint type, nint pixels) { }
+    private static void NoopTwoFloat(float a, float b) { }
+    private static void NoopTwoUint(uint a, uint b) { }
+    private static void NoopUint(uint a) { }
+    private static void NoopUintInt(uint a, int b) { }
+    private static nint NoopUintRetPtr(uint a) { return (nint)0; }
+    private static uint NoopUintRetUint(uint a) { return 0u; }
+    private static void NoopUniform1i(int loc, int v0) { }
+    private static void NoopUniform2f(int loc, float v0, float v1) { }
+    private static void NoopUniform4f(int loc, float v0, float v1, float v2, float v3) { }
+    private static void NoopUniformMat4(int loc, int count, byte transpose, nint ptr) { }
+    private static void NoopUniformVec(int loc, int count, nint ptr) { }
+    private static void NoopVertexAttribPtr(uint idx, int size, uint type, byte norm, int stride, nint offset) { }
+
     public nint RawPtr;
 
-    public CadGlUintFn Enable;
-    public CadGlUintFn Disable;
-    public CadGlTwoUintFn BlendFunc;
-    public CadGlFourUintFn BlendFuncSeparate;
-    public CadGlFourIntFn Viewport;
-    public CadGlFourIntFn Scissor;
-    public CadGlFourFloatFn ClearColor;
-    public CadGlUintFn Clear;
-    public CadGlUintIntFn PixelStorei;
-    public CadGlUintRetPtrFn GetString;
-    public CadGlDrawArraysFn DrawArrays;
-    public CadGlDrawElementsFn DrawElements;
-    public CadGlUintFn DepthFunc;
-    public CadGlReadPixelsFn ReadPixels;
-    public CadGlUintFn UseProgram;
-    public CadGlUintFn DeleteProgram;
-    public CadGlGetLocFn GetUniformLocation;
-    public CadGlUniform1iFn Uniform1i;
-    public CadGlUniform2fFn Uniform2f;
-    public CadGlUniformVecFn Uniform3fv;
-    public CadGlUniform4fFn Uniform4f;
-    public CadGlUniformMat4Fn UniformMatrix4fv;
-    public CadGlGenDelFn GenBuffers;
-    public CadGlGenDelFn DeleteBuffers;
-    public CadGlTwoUintFn BindBuffer;
-    public CadGlBufferDataFn BufferData;
-    public CadGlGenDelFn GenVertexArrays;
-    public CadGlGenDelFn DeleteVertexArrays;
-    public CadGlUintFn BindVertexArray;
-    public CadGlUintFn EnableVertexAttribArray;
-    public CadGlVertexAttribPtrFn VertexAttribPointer;
-    public CadGlTwoUintFn VertexAttribDivisor;
-    public CadGlGenDelFn GenFramebuffers;
-    public CadGlGenDelFn DeleteFramebuffers;
-    public CadGlTwoUintFn BindFramebuffer;
-    public CadGlGenDelFn GenRenderbuffers;
-    public CadGlGenDelFn DeleteRenderbuffers;
-    public CadGlTwoUintFn BindRenderbuffer;
-    public CadGlRbStorageFn RenderbufferStorage;
-    public CadGlFboRbFn FramebufferRenderbuffer;
-    public CadGlUintRetUintFn CheckFramebufferStatus;
-    public CadGlBlitFboFn BlitFramebuffer;
-    public CadGlDrawArraysInstFn DrawArraysInstanced;
-    public CadGlTwoFloatFn PolygonOffset;
-    public CadGlByteFn DepthMask;
-    public CadGlUintFn CullFace;
-    public CadGlIntFn ClearStencil;
-    public CadGlRbStorageMsFn RenderbufferStorageMultisample;
-    public CadGlGetIntFn GetIntegerv;
-    public CadGlUniformVecFn Uniform4fv;
+    public CadGlUintFn Enable = CadGlApi.NoopUint;
+    public CadGlUintFn Disable = CadGlApi.NoopUint;
+    public CadGlTwoUintFn BlendFunc = CadGlApi.NoopTwoUint;
+    public CadGlFourUintFn BlendFuncSeparate = CadGlApi.NoopFourUint;
+    public CadGlFourIntFn Viewport = CadGlApi.NoopFourInt;
+    public CadGlFourIntFn Scissor = CadGlApi.NoopFourInt;
+    public CadGlFourFloatFn ClearColor = CadGlApi.NoopFourFloat;
+    public CadGlUintFn Clear = CadGlApi.NoopUint;
+    public CadGlUintIntFn PixelStorei = CadGlApi.NoopUintInt;
+    public CadGlUintRetPtrFn GetString = CadGlApi.NoopUintRetPtr;
+    public CadGlDrawArraysFn DrawArrays = CadGlApi.NoopDrawArrays;
+    public CadGlDrawElementsFn DrawElements = CadGlApi.NoopDrawElements;
+    public CadGlUintFn DepthFunc = CadGlApi.NoopUint;
+    public CadGlReadPixelsFn ReadPixels = CadGlApi.NoopReadPixels;
+    public CadGlUintFn UseProgram = CadGlApi.NoopUint;
+    public CadGlUintFn DeleteProgram = CadGlApi.NoopUint;
+    public CadGlGetLocFn GetUniformLocation = CadGlApi.NoopGetLoc;
+    public CadGlUniform1iFn Uniform1i = CadGlApi.NoopUniform1i;
+    public CadGlUniform2fFn Uniform2f = CadGlApi.NoopUniform2f;
+    public CadGlUniformVecFn Uniform3fv = CadGlApi.NoopUniformVec;
+    public CadGlUniform4fFn Uniform4f = CadGlApi.NoopUniform4f;
+    public CadGlUniformMat4Fn UniformMatrix4fv = CadGlApi.NoopUniformMat4;
+    public CadGlGenDelFn GenBuffers = CadGlApi.NoopGenDel;
+    public CadGlGenDelFn DeleteBuffers = CadGlApi.NoopGenDel;
+    public CadGlTwoUintFn BindBuffer = CadGlApi.NoopTwoUint;
+    public CadGlBufferDataFn BufferData = CadGlApi.NoopBufferData;
+    public CadGlGenDelFn GenVertexArrays = CadGlApi.NoopGenDel;
+    public CadGlGenDelFn DeleteVertexArrays = CadGlApi.NoopGenDel;
+    public CadGlUintFn BindVertexArray = CadGlApi.NoopUint;
+    public CadGlUintFn EnableVertexAttribArray = CadGlApi.NoopUint;
+    public CadGlVertexAttribPtrFn VertexAttribPointer = CadGlApi.NoopVertexAttribPtr;
+    public CadGlTwoUintFn VertexAttribDivisor = CadGlApi.NoopTwoUint;
+    public CadGlGenDelFn GenFramebuffers = CadGlApi.NoopGenDel;
+    public CadGlGenDelFn DeleteFramebuffers = CadGlApi.NoopGenDel;
+    public CadGlTwoUintFn BindFramebuffer = CadGlApi.NoopTwoUint;
+    public CadGlGenDelFn GenRenderbuffers = CadGlApi.NoopGenDel;
+    public CadGlGenDelFn DeleteRenderbuffers = CadGlApi.NoopGenDel;
+    public CadGlTwoUintFn BindRenderbuffer = CadGlApi.NoopTwoUint;
+    public CadGlRbStorageFn RenderbufferStorage = CadGlApi.NoopRbStorage;
+    public CadGlFboRbFn FramebufferRenderbuffer = CadGlApi.NoopFboRb;
+    public CadGlUintRetUintFn CheckFramebufferStatus = CadGlApi.NoopUintRetUint;
+    public CadGlBlitFboFn BlitFramebuffer = CadGlApi.NoopBlitFbo;
+    public CadGlDrawArraysInstFn DrawArraysInstanced = CadGlApi.NoopDrawArraysInst;
+    public CadGlTwoFloatFn PolygonOffset = CadGlApi.NoopTwoFloat;
+    public CadGlByteFn DepthMask = CadGlApi.NoopByte;
+    public CadGlUintFn CullFace = CadGlApi.NoopUint;
+    public CadGlIntFn ClearStencil = CadGlApi.NoopInt;
+    public CadGlRbStorageMsFn RenderbufferStorageMultisample = CadGlApi.NoopRbStorageMs;
+    public CadGlGetIntFn GetIntegerv = CadGlApi.NoopGetInt;
+    public CadGlUniformVecFn Uniform4fv = CadGlApi.NoopUniformVec;
 
     public bool HasBlendFuncSeparate;
     public bool HasGetString;
