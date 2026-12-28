@@ -20,7 +20,7 @@ internal class CadPaintSurface {
     }
 }
 
-// Zan.Gui v2 表面与渲染桥接层（零 v1 GuiRuntime 依赖，直接驱动 PaintContext 与 Zan.Render3D）。
+// Zan.Gui 表面与渲染桥接层（零 v1 GuiRuntime 依赖，直接驱动 PaintContext 与 Zan.Render3D）。
 internal static class CadGlBridge {
     private static CadGlApi? cachedApi = null;
     private static nint scratchU32Buf = 0;

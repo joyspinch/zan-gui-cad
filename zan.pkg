@@ -1,7 +1,7 @@
 name = "Zan.Gui.Cad"
 namespace_root = "Zan.Gui.Cad"
 version = "2.0.0"
-description = "Cross-platform 2D engineering drafting & 3D solid/assembly CAD engine on Zan.Gui v2 CustomWidget + Zan.Render3D"
+description = "Cross-platform 2D engineering drafting & 3D solid/assembly CAD engine on Zan.Gui CustomWidget + Zan.Render3D"
 author = "Zan Team"
 license = "LicenseRef-Zan-MIT-Custom"
 capabilities = ["File", "Native"]

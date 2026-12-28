@@ -3,7 +3,7 @@ using Zan.Render3D.Abstractions;
 
 namespace Zan.Gui.Cad.Gpu;
 
-// CAD 侧统一 3D 视口实现（Zan.Gui v2）：经 CadGlBridge 将软光栅或外接帧渲染到 PaintContext。
+// CAD 侧统一 3D 视口实现（Zan.Gui）：经 CadGlBridge 将软光栅或外接帧渲染到 PaintContext。
 public sealed class CadGpuViewport : IGpuViewport, IExternalTextureViewport {
     public int ActiveBackendKind() {
         return 0;

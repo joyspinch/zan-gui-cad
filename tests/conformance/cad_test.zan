@@ -4,7 +4,7 @@ using Zan.Gui;
 using Zan.Gui.Core;
 using Zan.Gui.Cad;
 
-namespace CadV2Test;
+namespace CadTest;
 
 public static class Program {
     public static int Main() {
@@ -41,7 +41,7 @@ public static class Program {
         layer.Dispose();
         box.Dispose();
 
-        Console.WriteLine("PASS cad_v2 (cmds2d=" + ctx2d.CommandCount.ToString()
+        Console.WriteLine("PASS cad (cmds2d=" + ctx2d.CommandCount.ToString()
             + ", cmds3d=" + ctx3d.CommandCount.ToString()
             + ", sw3d=" + (CadViewport.LastFrame3DWasSoftware() ? "true" : "false") + ")");
         return 0;
