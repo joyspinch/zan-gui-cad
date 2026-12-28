@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Cad.Gpu;
+
+namespace Zan.Gui.Cad;
+
+// 开箱即用的 2D 工程制图 + 3D 实体装配 CAD 画布控件（Zan.Gui v2 CustomWidget 实现）。
+public class CadCanvasWidget : CustomWidget {
+    private static int nextSurfaceId = 1000;
+    private int surfaceId;
+
+    public bool Is3DMode = false;
+    public int PreferredHeight = 480;
+    public CadCamera2D Camera2D = new CadCamera2D();
+    public CadCamera3D Camera3D = new CadCamera3D();
+    public CadCamera3DController Controller3D;
+
+    public List<CadLayer2D> Layers2D = new List<CadLayer2D>();
+    public List<CadMesh3D> Meshes3D = new List<CadMesh3D>();
+    public double GridMinorStep = 10.0;
+    public int GridMajorEvery = 5;
+    public bool ShowGrid = true;
+
+    private bool dragging = false;
+    private int dragButton = 0;
+    private int lastX = 0;
+    private int lastY = 0;
+    private nint identityMat = 0;
+
+    public CadCanvasWidget(bool is3D = false) {
+        this.surfaceId = CadCanvasWidget.nextSurfaceId;
+        CadCanvasWidget.nextSurfaceId = CadCanvasWidget.nextSurfaceId + 1;
+        this.Is3DMode = is3D;
+        this.Controller3D = new CadCamera3DController(this.Camera3D);
+        this.WantsHover = true;
+        this.WantsWheel = true;
+        this.Focusable = true;
+        this.CursorKind = 5; // Crosshair
+    }
+
+    public int SurfaceId() { return this.surfaceId; }
+
+    public override int MeasureHeight(int maxWidthPx, int scale) {
+        return this.PreferredHeight * scale / 100;
+    }
+
+    public CadCanvasWidget AddLayer2D(CadLayer2D layer) {
+        this.Layers2D.Add(layer);
+        return this;
+    }
+
+    public CadCanvasWidget AddMesh3D(CadMesh3D mesh) {
+        this.Meshes3D.Add(mesh);
+        return this;
+    }
+
+    private nint EnsureIdentityMat() {
+        if (this.identityMat == 0) {
+            this.identityMat = NativeMemory.Alloc(64);
+            CadMat4.SetIdentity(this.identityMat);
+        }
+        return this.identityMat;
+    }
+
+    public override void OnMouseDown(int localX, int localY, int widthPx, int heightPx, int button, int modifiers) {
+        this.dragging = true;
+        this.dragButton = button;
+        this.lastX = localX;
+        this.lastY = localY;
+        if (this.Is3DMode) {
+            this.Controller3D.PointerDown(button, (modifiers & 1) != 0, (double)localX, (double)localY);
+        }
+    }
+
+    public override void OnMouseMove(int localX, int localY, int widthPx, int heightPx, bool isDragging, int modifiers) {
+        if (!this.dragging || !isDragging) { return; }
+        int dx = localX - this.lastX;
+        int dy = localY - this.lastY;
+        this.lastX = localX;
+        this.lastY = localY;
+        if (this.Is3DMode) {
+            this.Controller3D.PointerMove((double)localX, (double)localY, widthPx, heightPx);
+        } else {
+            double z = this.Camera2D.Zoom > 0.0001 ? this.Camera2D.Zoom : 1.0;
+            this.Camera2D.CenterX = this.Camera2D.CenterX - (double)dx / z;
+            this.Camera2D.CenterY = this.Camera2D.CenterY + (double)dy / z;
+        }
+    }
+
+    public override void OnMouseUp(int localX, int localY, int widthPx, int heightPx, int button, int modifiers) {
+        this.dragging = false;
+        if (this.Is3DMode) {
+            this.Controller3D.PointerUp(button);
+        }
+    }
+
+    public override void OnWheel(int localX, int localY, int widthPx, int heightPx, int deltaX, int deltaY, int modifiers) {
+        if (deltaY == 0) { return; }
+        double factor = deltaY > 0 ? 1.12 : 0.89;
+        if (this.Is3DMode) {
+            this.Controller3D.Wheel(deltaY > 0 ? 1.0 : -1.0);
+        } else {
+            this.Camera2D.Zoom = this.Camera2D.Zoom * factor;
+            if (this.Camera2D.Zoom < 0.01) { this.Camera2D.Zoom = 0.01; }
+            if (this.Camera2D.Zoom > 10000.0) { this.Camera2D.Zoom = 10000.0; }
+        }
+    }
+
+    public override void OnDoubleClick(int localX, int localY, int widthPx, int heightPx, int modifiers) {
+        if (this.Is3DMode) {
+            this.Camera3D = new CadCamera3D();
+            this.Controller3D = new CadCamera3DController(this.Camera3D);
+        } else {
+            this.Camera2D.CenterX = 0.0;
+            this.Camera2D.CenterY = 0.0;
+            this.Camera2D.Zoom = 1.0;
+        }
+    }
+
+    public override void Paint(PaintContext ctx, Theme theme, int x, int y, int w, int h, int scale) {
+        if (w <= 16 || h <= 16) { return; }
+        ctx.SetClip(x, y, w, h);
+        CadGlBridge.BindPaintContext(this.surfaceId, ctx, x, y, w, h);
+
+        if (this.Is3DMode) {
+            if (CadViewport.Begin3D(this.surfaceId, 0, 0, w, h, theme.Bg, 1, this.Camera3D)) {
+                nint idMat = this.EnsureIdentityMat();
+                for (int i = 0; i < this.Meshes3D.Count; i = i + 1) {
+                    CadViewport.DrawMesh3D(this.Meshes3D[i], idMat, theme.Accent, theme.Text,
+                        CadMeshFlags.FacesAndEdges(), i + 1);
+                }
+                CadViewport.End3D(this.surfaceId);
+            }
+        } else {
+            if (this.ShowGrid) {
+                CadViewport.DrawGrid2D(this.surfaceId, this.Camera2D, this.GridMinorStep, this.GridMajorEvery,
+                    theme.Bg, theme.Surface, theme.SurfaceBorder, theme.Danger, theme.Success);
+            } else {
+                ctx.FillRect(x, y, w, h, theme.Bg);
+            }
+            for (int i = 0; i < this.Layers2D.Count; i = i + 1) {
+                this.Layers2D[i].Draw(this.surfaceId, this.Camera2D);
+            }
+        }
+
+        CadGlBridge.UnbindPaintContext(this.surfaceId);
+        ctx.BorderRoundRect(x, y, w, h, 4, theme.SurfaceBorder);
+        ctx.ResetClip();
+    }
+}

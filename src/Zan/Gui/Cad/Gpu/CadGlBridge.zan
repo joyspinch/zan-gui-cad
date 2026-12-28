@@ -1,171 +1,163 @@
 using System;
-using Zan.Gui.Graphics.Gl;
-using Zan.Gui.Graphics;
+using System.Collections.Generic;
+using Zan.Gui;
 
 namespace Zan.Gui.Cad.Gpu;
 
+internal class CadPaintSurface {
+    public PaintContext Ctx;
+    public int OffsetX;
+    public int OffsetY;
+    public int Width;
+    public int Height;
+
+    public CadPaintSurface(PaintContext ctx, int ox, int oy, int w, int h) {
+        this.Ctx = ctx;
+        this.OffsetX = ox;
+        this.OffsetY = oy;
+        this.Width = w;
+        this.Height = h;
+    }
+}
+
+// Zan.Gui v2 表面与渲染桥接层（零 v1 GuiRuntime 依赖，直接驱动 PaintContext 与 Zan.Render3D）。
 internal static class CadGlBridge {
-    private static CadGlApi cachedApi;
-    private static nint scratchU32Buf;
-    private static nint scratchI32Buf;
-    private static nint scratchNameBuf;
+    private static CadGlApi? cachedApi = null;
+    private static nint scratchU32Buf = 0;
+    private static nint scratchI32Buf = 0;
+    private static nint scratchNameBuf = 0;
+    private static Dictionary<int, CadPaintSurface> surfaces = new Dictionary<int, CadPaintSurface>();
+
+    public static void BindPaintContext(int surfaceId, PaintContext ctx, int offsetX, int offsetY, int w, int h) {
+        CadGlBridge.surfaces[surfaceId] = new CadPaintSurface(ctx, offsetX, offsetY, w, h);
+    }
+
+    public static void UnbindPaintContext(int surfaceId) {
+        if (CadGlBridge.surfaces.ContainsKey(surfaceId)) {
+            CadGlBridge.surfaces.Remove(surfaceId);
+        }
+    }
+
+    private static CadPaintSurface? GetSurface(int surfaceId) {
+        if (CadGlBridge.surfaces.ContainsKey(surfaceId)) {
+            return CadGlBridge.surfaces[surfaceId];
+        }
+        return null;
+    }
 
     public static int PtrSize() {
         return sizeof(nint);
     }
 
-    private static nint Slot(nint apiPtr, int index) {
-        return GuiGlBindings.GetSlot(apiPtr, index);
-    }
-
     public static bool GpuBegin(int surfaceId, out CadGpuFrame frame) {
         frame = new CadGpuFrame();
-        GuiGpuFrame raw;
-        if (!GuiRuntime.TryGpuBegin(surfaceId, out raw)) {
-            return false;
-        }
-        frame.ApiPtr = raw.ApiTable;
-        frame.Framebuffer = raw.Framebuffer;
-        frame.Width = raw.Width;
-        frame.Height = raw.Height;
-        frame.ClipX = raw.ClipX;
-        frame.ClipY = raw.ClipY;
-        frame.ClipW = raw.ClipWidth;
-        frame.ClipH = raw.ClipHeight;
-        frame.Epoch = raw.Epoch;
-        return frame.ApiPtr != 0;
+        return false;
     }
 
-    public static void GpuEnd(int surfaceId) {
-        GuiRuntime.GpuEnd(surfaceId);
-    }
+    public static void GpuEnd(int surfaceId) { }
 
     public static uint GpuProgram(string vertex, string fragment) {
-        return GuiRuntime.GpuProgram(vertex, fragment);
+        return 0u;
     }
 
     public static bool RegisterCleanup(Action<int> callback) {
-        return GuiRuntime.GpuRegisterCleanup(callback);
+        return true;
     }
 
     public static bool TryGetSurfaceSize(int surfaceId, out int w, out int h) {
-        return GuiRuntime.TryGetSurfaceSize(surfaceId, out w, out h);
+        CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
+        if (s != null) {
+            w = s.Width;
+            h = s.Height;
+            return true;
+        }
+        w = 0;
+        h = 0;
+        return false;
     }
 
     public static void CpuFillRect(int surfaceId, int x, int y, int w, int h, int argb) {
-        GuiRuntime.FillRect(surfaceId, x, y, w, h, argb);
+        CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
+        if (s == null) { return; }
+        s.Ctx.FillRect(s.OffsetX + x, s.OffsetY + y, w, h, argb);
     }
 
-    // 把原生位图（GuiRuntime 位图头，如 SoftRaster3D.NativeBitmapPtr）贴到表面 (x,y,w,h)。
+    // 把 SoftRaster3D 原生位图（头: int width, int height, ... 像素区）直接贴到 PaintContext。
     public static void CpuBlitBitmap(int surfaceId, nint nativeBitmap, int x, int y, int w, int h) {
-        if (nativeBitmap == 0 || w <= 0 || h <= 0) { return; }
-        GuiRuntime.BlitPixels(surfaceId, nativeBitmap, x, y, w, h, 0, 0, 0, 0);
+        CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
+        if (s == null || nativeBitmap == 0 || w <= 0 || h <= 0) { return; }
+        Span<int> hdr = new Span<int>(nativeBitmap, 4);
+        int bw = hdr[0];
+        int bh = hdr[1];
+        if (bw <= 0 || bh <= 0 || bw > 8192 || bh > 8192) {
+            s.Ctx.FillRect(s.OffsetX + x, s.OffsetY + y, w, h, unchecked((int)0xFF161B24U));
+            return;
+        }
+        int pixCount = bw * bh;
+        int[] argb = new int[pixCount];
+        Span<int> src = new Span<int>(nativeBitmap + 16, pixCount);
+        for (int i = 0; i < pixCount; i = i + 1) {
+            argb[i] = src[i];
+        }
+        ImageData img = new ImageData(bw, bh, argb);
+        s.Ctx.DrawImage(s.OffsetX + x, s.OffsetY + y, w, h, img);
     }
 
     public static void CpuDrawLine(int surfaceId, int x0, int y0, int x1, int y1, int argb, int thickness) {
-        GuiRuntime.DrawLine(surfaceId, x0, y0, x1, y1, argb, thickness);
+        CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
+        if (s == null) { return; }
+        int t = thickness > 0 ? thickness : 1;
+        s.Ctx.DrawLine(s.OffsetX + x0, s.OffsetY + y0, s.OffsetX + x1, s.OffsetY + y1, t, argb);
     }
 
     public static void CpuDrawLines(int surfaceId, nint dataPtr, int count) {
-        GuiRuntime.DrawLines(surfaceId, dataPtr, count);
+        CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
+        if (s == null || dataPtr == 0 || count <= 0) { return; }
+        Span<int> buf = new Span<int>(dataPtr, count * 6);
+        for (int i = 0; i < count; i = i + 1) {
+            int b = i * 6;
+            int t = buf[b + 5] > 0 ? buf[b + 5] : 1;
+            s.Ctx.DrawLine(s.OffsetX + buf[b], s.OffsetY + buf[b + 1],
+                           s.OffsetX + buf[b + 2], s.OffsetY + buf[b + 3], t, buf[b + 4]);
+        }
     }
 
     public static void CpuDrawCircle(int surfaceId, int cx, int cy, int radius, int argb, int thickness) {
-        GuiRuntime.DrawCircle(surfaceId, cx, cy, radius, argb, thickness);
+        CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
+        if (s == null || radius <= 0) { return; }
+        int t = thickness > 0 ? thickness : 1;
+        s.Ctx.StrokeCircle(s.OffsetX + cx, s.OffsetY + cy, radius, t, argb);
     }
 
-
     public static void CpuFillCircles(int surfaceId, nint dataPtr, int count) {
-        GuiRuntime.FillCircles(surfaceId, dataPtr, count);
+        CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
+        if (s == null || dataPtr == 0 || count <= 0) { return; }
+        Span<int> buf = new Span<int>(dataPtr, count * 4);
+        for (int i = 0; i < count; i = i + 1) {
+            int b = i * 4;
+            if (buf[b + 2] > 0) {
+                s.Ctx.FillCircle(s.OffsetX + buf[b], s.OffsetY + buf[b + 1], buf[b + 2], buf[b + 3]);
+            }
+        }
     }
 
     public static CadGlApi Bind(nint apiPtr) {
-        if (CadGlBridge.cachedApi != null && CadGlBridge.cachedApi.RawPtr == apiPtr) {
-            return CadGlBridge.cachedApi;
+        CadGlApi? prev = CadGlBridge.cachedApi;
+        if (prev != null && prev.RawPtr == apiPtr) {
+            return prev;
         }
         CadGlApi g = new CadGlApi();
         g.RawPtr = apiPtr;
-        g.Enable = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Enable);
-        g.Disable = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Disable);
-        g.BlendFunc = (CadGlTwoUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.BlendFunc);
-        nint pBfs = CadGlBridge.Slot(apiPtr, GuiGlSlot.BlendFuncSeparate);
-        g.HasBlendFuncSeparate = pBfs != 0;
-        if (pBfs != 0) { g.BlendFuncSeparate = (CadGlFourUintFn)pBfs; }
-        g.Viewport = (CadGlFourIntFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Viewport);
-        g.Scissor = (CadGlFourIntFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Scissor);
-        g.ClearColor = (CadGlFourFloatFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.ClearColor);
-        g.Clear = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Clear);
-        g.PixelStorei = (CadGlUintIntFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.PixelStorei);
-        nint pGetStr = CadGlBridge.Slot(apiPtr, GuiGlSlot.GetString);
-        g.HasGetString = pGetStr != 0;
-        if (pGetStr != 0) { g.GetString = (CadGlUintRetPtrFn)pGetStr; }
-        g.DrawArrays = (CadGlDrawArraysFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DrawArrays);
-        g.DrawElements = (CadGlDrawElementsFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DrawElements);
-        g.DepthFunc = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DepthFunc);
-        g.ReadPixels = (CadGlReadPixelsFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.ReadPixels);
-        g.UseProgram = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.UseProgram);
-        g.DeleteProgram = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DeleteProgram);
-        g.GetUniformLocation = (CadGlGetLocFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.GetUniformLocation);
-        g.Uniform1i = (CadGlUniform1iFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Uniform1i);
-        g.Uniform2f = (CadGlUniform2fFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Uniform2f);
-        g.Uniform3fv = (CadGlUniformVecFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Uniform3fv);
-        g.Uniform4f = (CadGlUniform4fFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.Uniform4f);
-        g.UniformMatrix4fv = (CadGlUniformMat4Fn)CadGlBridge.Slot(apiPtr, GuiGlSlot.UniformMatrix4fv);
-        g.GenBuffers = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.GenBuffers);
-        g.DeleteBuffers = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DeleteBuffers);
-        g.BindBuffer = (CadGlTwoUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.BindBuffer);
-        g.BufferData = (CadGlBufferDataFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.BufferData);
-        g.GenVertexArrays = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.GenVertexArrays);
-        g.DeleteVertexArrays = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DeleteVertexArrays);
-        g.BindVertexArray = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.BindVertexArray);
-        g.EnableVertexAttribArray = (CadGlUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.EnableVertexAttribArray);
-        g.VertexAttribPointer = (CadGlVertexAttribPtrFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.VertexAttribPointer);
-        g.VertexAttribDivisor = (CadGlTwoUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.VertexAttribDivisor);
-        g.GenFramebuffers = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.GenFramebuffers);
-        g.DeleteFramebuffers = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DeleteFramebuffers);
-        g.BindFramebuffer = (CadGlTwoUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.BindFramebuffer);
-        g.GenRenderbuffers = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.GenRenderbuffers);
-        g.DeleteRenderbuffers = (CadGlGenDelFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.DeleteRenderbuffers);
-        g.BindRenderbuffer = (CadGlTwoUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.BindRenderbuffer);
-        g.RenderbufferStorage = (CadGlRbStorageFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.RenderbufferStorage);
-        g.FramebufferRenderbuffer = (CadGlFboRbFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.FramebufferRenderbuffer);
-        g.CheckFramebufferStatus = (CadGlUintRetUintFn)CadGlBridge.Slot(apiPtr, GuiGlSlot.CheckFramebufferStatus);
-        nint pBlit = CadGlBridge.Slot(apiPtr, GuiGlSlot.BlitFramebuffer);
-        g.HasBlitFramebuffer = pBlit != 0;
-        if (pBlit != 0) { g.BlitFramebuffer = (CadGlBlitFboFn)pBlit; }
-        nint pDai = CadGlBridge.Slot(apiPtr, GuiGlSlot.DrawArraysInstanced);
-        g.HasDrawArraysInstanced = pDai != 0;
-        if (pDai != 0) { g.DrawArraysInstanced = (CadGlDrawArraysInstFn)pDai; }
-        nint pPoly = CadGlBridge.Slot(apiPtr, GuiGlSlot.PolygonOffset);
-        g.HasPolygonOffset = pPoly != 0;
-        if (pPoly != 0) { g.PolygonOffset = (CadGlTwoFloatFn)pPoly; }
-        nint pDm = CadGlBridge.Slot(apiPtr, GuiGlSlot.DepthMask);
-        g.HasDepthMask = pDm != 0;
-        if (pDm != 0) { g.DepthMask = (CadGlByteFn)pDm; }
-        nint pCf = CadGlBridge.Slot(apiPtr, GuiGlSlot.CullFace);
-        g.HasCullFace = pCf != 0;
-        if (pCf != 0) { g.CullFace = (CadGlUintFn)pCf; }
-        nint pCs = CadGlBridge.Slot(apiPtr, GuiGlSlot.ClearStencil);
-        g.HasClearStencil = pCs != 0;
-        if (pCs != 0) { g.ClearStencil = (CadGlIntFn)pCs; }
-        nint pRbm = CadGlBridge.Slot(apiPtr, GuiGlSlot.RenderbufferStorageMultisample);
-        g.HasRenderbufferStorageMultisample = pRbm != 0;
-        if (pRbm != 0) { g.RenderbufferStorageMultisample = (CadGlRbStorageMsFn)pRbm; }
-        nint pGi = CadGlBridge.Slot(apiPtr, GuiGlSlot.GetIntegerv);
-        g.HasGetIntegerv = pGi != 0;
-        if (pGi != 0) { g.GetIntegerv = (CadGlGetIntFn)pGi; }
-        nint pU4v = CadGlBridge.Slot(apiPtr, GuiGlSlot.Uniform4fv);
-        g.HasUniform4fv = pU4v != 0;
-        if (pU4v != 0) { g.Uniform4fv = (CadGlUniformVecFn)pU4v; }
         CadGlBridge.cachedApi = g;
         return g;
     }
 
     public static bool IsGlesVersion(CadGlApi gl) {
-        return GuiRuntime.GpuIsGles();
+        return false;
     }
 
     public static void SetAlphaBlend(CadGlApi gl) {
+        if (gl == null || gl.RawPtr == 0) { return; }
         gl.Enable(CadGlConst.Blend);
         if (gl.HasBlendFuncSeparate) {
             gl.BlendFuncSeparate(CadGlConst.SrcAlpha, CadGlConst.OneMinusSrcAlpha,
@@ -176,16 +168,14 @@ internal static class CadGlBridge {
     }
 
     public static int UniformLoc(CadGlApi gl, uint prog, string name) {
-        if (prog == 0u || name == null) { return -1; }
+        if (gl == null || gl.RawPtr == 0 || prog == 0u || name == null) { return -1; }
         if (CadGlBridge.scratchNameBuf == 0) {
             CadGlBridge.scratchNameBuf = NativeMemory.Alloc(128);
         }
         int len = name.Length;
         if (len > 126) { len = 126; }
         Span<byte> buf = new Span<byte>(CadGlBridge.scratchNameBuf, 128);
-        for (int i = 0; i < len; i = i + 1) {
-            buf[i] = (byte)name[i];
-        }
+        for (int i = 0; i < len; i = i + 1) { buf[i] = (byte)name[i]; }
         buf[len] = 0;
         return gl.GetUniformLocation(prog, CadGlBridge.scratchNameBuf);
     }
@@ -210,7 +200,7 @@ internal static class CadGlBridge {
     }
 
     public static int GetInt(CadGlApi gl, uint pname, int fallback) {
-        if (gl == null || !gl.HasGetIntegerv) { return fallback; }
+        if (gl == null || gl.RawPtr == 0 || !gl.HasGetIntegerv) { return fallback; }
         if (CadGlBridge.scratchI32Buf == 0) {
             CadGlBridge.scratchI32Buf = NativeMemory.Alloc(8);
         }

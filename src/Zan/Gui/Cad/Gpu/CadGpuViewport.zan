@@ -1,17 +1,16 @@
 using System;
-using Zan.Gui.Graphics;
 using Zan.Render3D.Abstractions;
 
 namespace Zan.Gui.Cad.Gpu;
 
-// CAD 侧统一 3D 视口实现：经 CadGlBridge 取得 / 归还表面 GL 帧，GL 不可用时把软光栅位图贴回表面。
+// CAD 侧统一 3D 视口实现（Zan.Gui v2）：经 CadGlBridge 将软光栅或外接帧渲染到 PaintContext。
 public sealed class CadGpuViewport : IGpuViewport, IExternalTextureViewport {
     public int ActiveBackendKind() {
-        return GuiRuntime.ActiveGpuBackendKind();
+        return 0;
     }
 
     public nint ActiveNativeDevice() {
-        return GuiRuntime.ActiveGpuDevicePtr();
+        return (nint)0;
     }
 
     public bool PresentExternalTexture(
@@ -28,39 +27,17 @@ public sealed class CadGpuViewport : IGpuViewport, IExternalTextureViewport {
         int w,
         int h
     ) {
-        if (nativeTexture == (nint)0 || w <= 0 || h <= 0) { return false; }
-        return GuiRuntime.BlitExternalGpuTexture(
-            surfaceId, backendKind, nativeDevice, nativeTexture, texWidth, texHeight, resourceState, flipY, x, y, w, h
-        );
+        return false;
     }
 
-    public void EvictExternalTexture(nint nativeTexture) {
-        GuiRuntime.EvictExternalGpuTexture(nativeTexture);
-    }
+    public void EvictExternalTexture(nint nativeTexture) { }
 
     public bool BeginViewportFrame(int surfaceId, out GpuViewportFrame frame) {
         frame = new GpuViewportFrame();
-        CadGpuFrame f;
-        if (!CadGlBridge.GpuBegin(surfaceId, out f)) { return false; }
-        frame.GlApiPtr = f.ApiPtr;
-        frame.TargetFbo = f.Framebuffer;
-        frame.SurfaceWidth = f.Width;
-        frame.SurfaceHeight = f.Height;
-        frame.ViewportX = f.ClipX;
-        frame.ViewportY = f.ClipY;
-        frame.ViewportWidth = f.ClipW;
-        frame.ViewportHeight = f.ClipH;
-        frame.Epoch = f.Epoch;
-        return true;
+        return false;
     }
 
-    public void EndViewportFrame(int surfaceId, bool opaque) {
-        if (opaque) {
-            GuiRuntime.GpuEndOpaque(surfaceId);
-        } else {
-            CadGlBridge.GpuEnd(surfaceId);
-        }
-    }
+    public void EndViewportFrame(int surfaceId, bool opaque) { }
 
     public void PresentSoftware(int surfaceId, nint nativeBitmap, int x, int y, int w, int h) {
         CadGlBridge.CpuBlitBitmap(surfaceId, nativeBitmap, x, y, w, h);

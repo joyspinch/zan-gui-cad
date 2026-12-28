@@ -1,0 +1,49 @@
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Cad;
+
+namespace CadV2Test;
+
+public static class Program {
+    public static int Main() {
+        // 1) 2D 工程制图视口测试
+        CadCanvasWidget cad2d = new CadCanvasWidget(false);
+        CadLayer2D layer = new CadLayer2D();
+        layer.AddLine(-100.0, 0.0, 100.0, 0.0, unchecked((int)0xFF38BDF8U), 2.0f, false, 0, 0, 14.0f, 1);
+        layer.AddCircle(0.0, 0.0, 50.0, unchecked((int)0xFF34D399U), 2.0f, false, false, 2);
+        cad2d.AddLayer2D(layer);
+
+        List<DrawCmd> cmds2d = new List<DrawCmd>();
+        PaintContext ctx2d = new PaintContext(cmds2d);
+        Theme theme = new Theme();
+        cad2d.Paint(ctx2d, theme, 0, 0, 640, 400, 100);
+        if (ctx2d.CommandCount < 5) {
+            Console.WriteLine("FAIL cad2d paint cmds=" + ctx2d.CommandCount.ToString());
+            return 1;
+        }
+
+        // 2) 3D 实体装配视口测试（含软光栅 3D 投影）
+        CadCanvasWidget cad3d = new CadCanvasWidget(true);
+        CadMesh3D box = new CadMesh3D();
+        box.AddBox(0.0f, 0.0f, 0.0f, 2.0f, 2.0f, 2.0f, unchecked((int)0xFF60A5FAU), unchecked((int)0xFFFFFFFFU));
+        cad3d.AddMesh3D(box);
+
+        List<DrawCmd> cmds3d = new List<DrawCmd>();
+        PaintContext ctx3d = new PaintContext(cmds3d);
+        cad3d.Paint(ctx3d, theme, 0, 0, 320, 240, 100);
+        if (ctx3d.CommandCount < 2) {
+            Console.WriteLine("FAIL cad3d paint cmds=" + ctx3d.CommandCount.ToString());
+            return 1;
+        }
+
+        layer.Dispose();
+        box.Dispose();
+
+        Console.WriteLine("PASS cad_v2 (cmds2d=" + ctx2d.CommandCount.ToString()
+            + ", cmds3d=" + ctx3d.CommandCount.ToString()
+            + ", sw3d=" + (CadViewport.LastFrame3DWasSoftware() ? "true" : "false") + ")");
+        return 0;
+    }
+}
