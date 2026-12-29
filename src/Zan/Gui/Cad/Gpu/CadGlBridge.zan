@@ -82,22 +82,35 @@ internal static class CadGlBridge {
         s.Ctx.FillRect(s.OffsetX + x, s.OffsetY + y, w, h, argb);
     }
 
-    // 把 SoftRaster3D 原生位图（头: int width, int height, ... 像素区）直接贴到 PaintContext。
+    // 把 SoftRaster3D 原生位图（头: {nint pixels, int width, int height, int stride, ulong serial}）直接贴到 PaintContext。
     public static void CpuBlitBitmap(int surfaceId, nint nativeBitmap, int x, int y, int w, int h) {
         CadPaintSurface? s = CadGlBridge.GetSurface(surfaceId);
         if (s == null || nativeBitmap == 0 || w <= 0 || h <= 0) { return; }
-        Span<int> hdr = new Span<int>(nativeBitmap, 4);
-        int bw = hdr[0];
-        int bh = hdr[1];
-        if (bw <= 0 || bh <= 0 || bw > 8192 || bh > 8192) {
+        int ps = sizeof(nint);
+        nint pixelsPtr = NativeMemory.Read<nint>(nativeBitmap);
+        int bw = NativeMemory.Read<int>(nativeBitmap + (nint)ps);
+        int bh = NativeMemory.Read<int>(nativeBitmap + (nint)(ps + 4));
+        int stride = NativeMemory.Read<int>(nativeBitmap + (nint)(ps + 8));
+        if (pixelsPtr == 0 || bw <= 0 || bh <= 0 || bw > 8192 || bh > 8192) {
             s.Ctx.FillRect(s.OffsetX + x, s.OffsetY + y, w, h, unchecked((int)0xFF161B24U));
             return;
         }
+        if (stride < bw) { stride = bw; }
         int pixCount = bw * bh;
         int[] argb = new int[pixCount];
-        Span<int> src = new Span<int>(nativeBitmap + 16, pixCount);
-        for (int i = 0; i < pixCount; i = i + 1) {
-            argb[i] = src[i];
+        if (stride == bw) {
+            Span<int> src = new Span<int>(pixelsPtr, pixCount);
+            for (int i = 0; i < pixCount; i = i + 1) {
+                argb[i] = src[i];
+            }
+        } else {
+            for (int row = 0; row < bh; row = row + 1) {
+                Span<int> srcRow = new Span<int>(pixelsPtr + (nint)((long)row * (long)stride * 4L), bw);
+                int dstOff = row * bw;
+                for (int col = 0; col < bw; col = col + 1) {
+                    argb[dstOff + col] = srcRow[col];
+                }
+            }
         }
         ImageData img = new ImageData(bw, bh, argb);
         s.Ctx.DrawImage(s.OffsetX + x, s.OffsetY + y, w, h, img);

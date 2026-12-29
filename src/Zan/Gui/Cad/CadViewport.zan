@@ -21,6 +21,14 @@ public static class CadViewport {
         return CadViewport.scratchClipBuf;
     }
 
+    public static void BindPaintContext(int surfaceId, Zan.Gui.PaintContext ctx, int offsetX, int offsetY, int w, int h) {
+        CadGlBridge.BindPaintContext(surfaceId, ctx, offsetX, offsetY, w, h);
+    }
+
+    public static void UnbindPaintContext(int surfaceId) {
+        CadGlBridge.UnbindPaintContext(surfaceId);
+    }
+
     public static bool IsGpuAccelerated(int surfaceId) {
         return CadGpuEngine.IsGpu(surfaceId) != 0;
     }

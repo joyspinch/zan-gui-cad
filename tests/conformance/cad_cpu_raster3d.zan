@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Render;
 using Zan.Gui.Cad;
-using Zan.Gui.Graphics;
 
 // CAD 在 GL 不可用（CPU 表面 / iOS / WASM / 无头）时的 3D 软光栅回退：
 // 深度遮挡、三点光照明暗、锐边线框、剖切面、CPU 3D / 2D 拾取、相机平移与鼠标交互。
@@ -20,13 +22,39 @@ class Program {
     static int B(int c) { return c & 255; }
     static int Luma(int c) { return R(c) * 3 + G(c) * 6 + B(c); }
 
-    static int Px(int sid, int x, int y) { return GuiRuntime.ReadPixel(sid, x, y); }
+    static void Flush(Surface surf, List<DrawCmd> cmds) {
+        for (int i = 0; i < cmds.Count; i = i + 1) {
+            DrawCmd c = cmds[i];
+            if (c.Kind == DrawCmdKind.FillRect) {
+                surf.FillRect(c.X, c.Y, c.W, c.H, c.Color);
+            } else if (c.Kind == DrawCmdKind.DrawImage) {
+                ImageData? img = c.Image;
+                if (img != null) { surf.BlitImage(c.X, c.Y, c.W, c.H, img); }
+            } else if (c.Kind == DrawCmdKind.DrawLine) {
+                surf.DrawLine(c.X, c.Y, c.W, c.H, c.Radius, c.Color);
+            } else if (c.Kind == DrawCmdKind.FillCircle) {
+                surf.FillCircle(c.X, c.Y, c.Radius, c.Color);
+            } else if (c.Kind == DrawCmdKind.BorderRoundRect) {
+                surf.DrawRoundRectBorder(c.X, c.Y, c.W, c.H, c.Radius, c.Color);
+            }
+        }
+        cmds.Clear();
+    }
+
+    static int Px(Surface surf, List<DrawCmd> cmds, int x, int y) {
+        if (cmds.Count > 0) { Flush(surf, cmds); }
+        if (x < 0 || y < 0 || x >= surf.Width() || y >= surf.Height()) { return 0; }
+        return NativeMemory.At<int>(surf.PixelsPtr(), (long)(y * surf.Width() + x));
+    }
 
     static int Main() {
-        GuiRuntime.SetRenderBackend(0);
         int w = 320;
         int h = 240;
-        int sid = GuiRuntime.CreateSurface(w, h);
+        int sid = 101;
+        List<DrawCmd> cmds = new List<DrawCmd>();
+        PaintContext ctx = new PaintContext(cmds);
+        Surface surf = new Surface(w, h);
+        CadViewport.BindPaintContext(sid, ctx, 0, 0, w, h);
         Check(!CadViewport.IsGpuAccelerated(sid), "cpu-surface");
         int bg = unchecked((int)0xFF111827);
 
@@ -61,10 +89,10 @@ class Program {
         CadViewport.DrawMesh3D(boxA, matA, -1, -1, CadMeshFlags.FacesAndEdges(), 1);
         CadViewport.DrawMesh3D(boxB, matB, -1, -1, CadMeshFlags.FacesAndEdges(), 2);
         CadViewport.End3D(sid);
-        int pA = Px(sid, sxA, cy);
-        int pB = Px(sid, sxB + (int)(13.0 * ppu), cy);
-        int pNear = Px(sid, sxB, cy);
-        int pBg = Px(sid, 4, 4);
+        int pA = Px(surf, cmds, sxA, cy);
+        int pB = Px(surf, cmds, sxB + (int)(13.0 * ppu), cy);
+        int pNear = Px(surf, cmds, sxB, cy);
+        int pBg = Px(surf, cmds, 4, 4);
         Check(pBg == bg, "clear-color");
         Check(pA != bg && R(pA) > 40 && Math.Abs(R(pA) - B(pA)) < 24, "box-a-gray");
         Check(B(pB) > R(pB) + 40, "box-b-blue");
@@ -74,7 +102,7 @@ class Program {
         int edgeX = sxA - (int)(18.0 * ppu);
         bool edgeDark = false;
         for (int dx = -1; dx <= 1; dx = dx + 1) {
-            int c = Px(sid, edgeX + dx, cy);
+            int c = Px(surf, cmds, edgeX + dx, cy);
             if (Luma(c) < Luma(pA) / 2) { edgeDark = true; }
         }
         Check(edgeDark, "edge-wireframe");
@@ -89,8 +117,8 @@ class Program {
         CadViewport.Begin3D(sid, 0, 0, w, h, bg, 0, iso);
         CadViewport.DrawMesh3D(boxA, ident, -1, -1, CadMeshFlags.Faces(), 1);
         CadViewport.End3D(sid);
-        int top = Px(sid, w / 2, cy - (int)(16.0 * (double)h / 80.0));
-        int side = Px(sid, w / 2 - (int)(10.0 * (double)h / 80.0), cy + (int)(10.0 * (double)h / 80.0));
+        int top = Px(surf, cmds, w / 2, cy - (int)(16.0 * (double)h / 80.0));
+        int side = Px(surf, cmds, w / 2 - (int)(10.0 * (double)h / 80.0), cy + (int)(10.0 * (double)h / 80.0));
         Check(top != bg && side != bg, "iso-covered");
         Check(Math.Abs(Luma(top) - Luma(side)) > 60, "lambert-faces-differ");
 
@@ -100,8 +128,8 @@ class Program {
         CadViewport.DrawMesh3D(boxA, matA, -1, -1, CadMeshFlags.FacesAndEdges(), 1);
         CadViewport.DrawMesh3D(boxB, matB, -1, -1, CadMeshFlags.FacesAndEdges(), 2);
         CadViewport.End3D(sid);
-        Check(Px(sid, sxA, cy) == bg, "clip-removes-a");
-        Check(Px(sid, sxB, cy) != bg, "clip-keeps-b");
+        Check(Px(surf, cmds, sxA, cy) == bg, "clip-removes-a");
+        Check(Px(surf, cmds, sxB, cy) != bg, "clip-keeps-b");
 
         int pickA = -1;
         if (CadViewport.PickBegin(sid, sxA, cy, 3)) {
@@ -182,8 +210,8 @@ class Program {
         CadViewport.DrawMesh3D(boxB, matB, -1, -1, CadMeshFlags.Faces(), 2);
         CadViewport.End3D(sid);
         int edgeRight = sxB + (int)(16.0 * ppu);
-        Check(Px(sid, edgeRight + 30, cy) != bg, "pan-content-follows");
-        Check(Px(sid, edgeRight + 50, cy) == bg, "pan-exact");
+        Check(Px(surf, cmds, edgeRight + 30, cy) != bg, "pan-content-follows");
+        Check(Px(surf, cmds, edgeRight + 50, cy) == bg, "pan-exact");
 
         /* 7. 鼠标交互：中键 / Shift+左键 = 平移，左键 = 环绕，滚轮缩放 */
         CadCamera3D ic = new CadCamera3D();
@@ -214,11 +242,12 @@ class Program {
         CadViewport.Begin3D(sid, 0, 0, w, h, bg, 0, persp);
         CadViewport.DrawMesh3D(boxA, ident, -1, -1, CadMeshFlags.FacesAndEdges(), 1);
         CadViewport.End3D(sid);
-        Check(Px(sid, w / 2, cy) != bg, "near-clip-inside");
+        Check(Px(surf, cmds, w / 2, cy) != bg, "near-clip-inside");
 
         boxA.Dispose(); boxB.Dispose(); redNear.Dispose();
         NativeMemory.Free(matA); NativeMemory.Free(matB); NativeMemory.Free(matNear); NativeMemory.Free(ident);
-        GuiRuntime.DestroySurface(sid);
+        CadViewport.UnbindPaintContext(sid);
+        surf.Dispose();
         if (fails == 0) {
             Console.WriteLine("PASS cad_cpu_raster3d");
             return 0;

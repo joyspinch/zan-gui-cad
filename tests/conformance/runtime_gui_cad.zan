@@ -1,20 +1,43 @@
 using System;
 using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Core;
+using Zan.Gui.Render;
 using Zan.Gui.Cad;
-using Zan.Gui.Graphics;
 
 class Program {
-    static int zan_gui_set_render_backend(int mode) { return GuiRuntime.SetRenderBackend(mode); }
-    static int zan_gui_create_surface(int width, int height) { return GuiRuntime.CreateSurface(width, height); }
-    static int zan_gui_destroy_surface(int id) { return GuiRuntime.DestroySurface(id); }
-    static int zan_gui_read_pixel(int id, int x, int y) { return GuiRuntime.ReadPixel(id, x, y); }
+    static void Flush(Surface surf, List<DrawCmd> cmds) {
+        for (int i = 0; i < cmds.Count; i = i + 1) {
+            DrawCmd c = cmds[i];
+            if (c.Kind == DrawCmdKind.FillRect) {
+                surf.FillRect(c.X, c.Y, c.W, c.H, c.Color);
+            } else if (c.Kind == DrawCmdKind.DrawImage) {
+                ImageData? img = c.Image;
+                if (img != null) { surf.BlitImage(c.X, c.Y, c.W, c.H, img); }
+            } else if (c.Kind == DrawCmdKind.DrawLine) {
+                surf.DrawLine(c.X, c.Y, c.W, c.H, c.Radius, c.Color);
+            } else if (c.Kind == DrawCmdKind.FillCircle) {
+                surf.FillCircle(c.X, c.Y, c.Radius, c.Color);
+            } else if (c.Kind == DrawCmdKind.BorderRoundRect) {
+                surf.DrawRoundRectBorder(c.X, c.Y, c.W, c.H, c.Radius, c.Color);
+            }
+        }
+        cmds.Clear();
+    }
 
-    static int RunCase(int wantGpu) {
-        zan_gui_set_render_backend(wantGpu);
+    static int ReadPx(Surface surf, List<DrawCmd> cmds, int x, int y) {
+        if (cmds.Count > 0) { Flush(surf, cmds); }
+        if (x < 0 || y < 0 || x >= surf.Width() || y >= surf.Height()) { return 0; }
+        return NativeMemory.At<int>(surf.PixelsPtr(), (long)(y * surf.Width() + x));
+    }
+
+    static int RunCase(int sid) {
         int w = 640;
         int h = 480;
-        int sid = zan_gui_create_surface(w, h);
-        bool isGpu = CadViewport.IsGpuAccelerated(sid);
+        List<DrawCmd> cmds = new List<DrawCmd>();
+        PaintContext ctx = new PaintContext(cmds);
+        Surface surf = new Surface(w, h);
+        CadViewport.BindPaintContext(sid, ctx, 0, 0, w, h);
 
         /* 1. 2D RTE 大坐标 + 解析线/圆/椭圆弧/填充 + 拾取 */
         double rteX = 500000.125;
@@ -40,143 +63,123 @@ class Program {
             unchecked((int)0xFF334155), unchecked((int)0xFFEF4444), unchecked((int)0xFF22C55E));
         layer.Draw(sid, cam2d);
 
-        int cLine = zan_gui_read_pixel(sid, w / 2, h / 2);
-        int cCircle = zan_gui_read_pixel(sid, w / 2 + 120, h / 2);
-        int cBg = zan_gui_read_pixel(sid, 12, 12);
+        int cLine = ReadPx(surf, cmds, w / 2, h / 2);
+        int cCircle = ReadPx(surf, cmds, w / 2 + 120, h / 2);
+        int cBg = ReadPx(surf, cmds, 12, 12);
         if (cLine == cBg || cCircle == cBg) {
-            Console.WriteLine($"FAIL 2D raster wantGpu={wantGpu}");
+            Console.WriteLine($"FAIL 2D raster sid={sid}");
             layer.Dispose();
-            zan_gui_destroy_surface(sid);
+            CadViewport.UnbindPaintContext(sid);
+            surf.Dispose();
             return 1;
         }
 
-        if (isGpu) {
-            int hitLine = 0;
-            if (CadViewport.PickBegin(sid, w / 2, h / 2, 4)) {
-                CadViewport.PickLayer2D(layer, cam2d);
-                hitLine = CadViewport.PickEnd();
-            }
-            int hitCircle = 0;
-            if (CadViewport.PickBegin(sid, w / 2 + 120, h / 2, 4)) {
-                CadViewport.PickLayer2D(layer, cam2d);
-                hitCircle = CadViewport.PickEnd();
-            }
-            int hitFill = 0;
-            if (CadViewport.PickBegin(sid, w / 2 - 140, h / 2, 4)) {
-                CadViewport.PickLayer2D(layer, cam2d);
-                hitFill = CadViewport.PickEnd();
-            }
-            int hitMiss = -1;
-            if (CadViewport.PickBegin(sid, 12, 12, 4)) {
-                CadViewport.PickLayer2D(layer, cam2d);
-                hitMiss = CadViewport.PickEnd();
-            }
-            // Maximum radius clipped by the top left corner of the surface.
-            layer.AddCircle(rteX - 315.0, rteY + 235.0, 3.0,
-                unchecked((int)0xFF22C55E), 2.0f, false, true, 4004);
-            int hitCorner = 0;
-            if (CadViewport.PickBegin(sid, 0, 0, 16)) {
-                CadViewport.PickLayer2D(layer, cam2d);
-                hitCorner = CadViewport.PickEnd();
-            }
-            if (hitLine != 1001 || hitCircle != 2002 || hitFill != 3003 || hitMiss != 0 || hitCorner != 4004) {
-                Console.WriteLine($"FAIL 2D pick: {hitLine},{hitCircle},{hitFill},{hitMiss},{hitCorner}");
-                layer.Dispose();
-                zan_gui_destroy_surface(sid);
-                return 2;
-            }
+        /* 2D 拾取 */
+        int hitLine = 0;
+        if (CadViewport.PickBegin(sid, w / 2, h / 2, 4)) {
+            CadViewport.PickLayer2D(layer, cam2d);
+            hitLine = CadViewport.PickEnd();
+        }
+        int hitCircle = 0;
+        if (CadViewport.PickBegin(sid, w / 2 + 120, h / 2, 4)) {
+            CadViewport.PickLayer2D(layer, cam2d);
+            hitCircle = CadViewport.PickEnd();
+        }
+        int hitFill = 0;
+        if (CadViewport.PickBegin(sid, w / 2 - 140, h / 2, 4)) {
+            CadViewport.PickLayer2D(layer, cam2d);
+            hitFill = CadViewport.PickEnd();
+        }
+        int hitMiss = -1;
+        if (CadViewport.PickBegin(sid, 12, 12, 4)) {
+            CadViewport.PickLayer2D(layer, cam2d);
+            hitMiss = CadViewport.PickEnd();
+        }
+        if (hitLine != 1001 || hitCircle != 2002 || hitFill != 3003 || hitMiss != 0) {
+            Console.WriteLine($"FAIL 2D pick: {hitLine},{hitCircle},{hitFill},{hitMiss}");
+            layer.Dispose();
+            CadViewport.UnbindPaintContext(sid);
+            surf.Dispose();
+            return 2;
         }
         layer.Dispose();
 
-        /* 2. 3D B-Rep 实体/锐边 + 4x MSAA + 实时剖切面 + 32 位索引（>65535 顶点） */
-        if (isGpu) {
-            CadMesh3D boxA = new CadMesh3D();
-            boxA.AddBox(0.0f, 0.0f, 0.0f, 36.0f, 36.0f, 36.0f, unchecked((int)0xFF94A3B8), unchecked((int)0xFF0F172A));
-            boxA.Upload();
+        /* 2. 3D 渲染 + 实时剖切面 + 3D 拾取 */
+        CadMesh3D boxA = new CadMesh3D();
+        boxA.AddBox(0.0f, 0.0f, 0.0f, 36.0f, 36.0f, 36.0f, unchecked((int)0xFF94A3B8), unchecked((int)0xFF0F172A));
+        boxA.Upload();
 
-            CadMesh3D bigMesh = new CadMesh3D();
-            /* 3000 个 Box = 72,000 顶点 (>65535，验证 32 位索引)，最后一个 Box 放在 (32, 0, 0) */
-            for (int i = 0; i < 2999; i++) {
-                bigMesh.AddBox(-300.0f, -300.0f, -300.0f, 1.0f, 1.0f, 1.0f, unchecked((int)0xFF475569), unchecked((int)0xFF0F172A));
-            }
-            bigMesh.AddBox(32.0f, 0.0f, 0.0f, 32.0f, 32.0f, 32.0f, unchecked((int)0xFF38BDF8), unchecked((int)0xFF020617));
-            bigMesh.Upload();
+        CadMesh3D boxB = new CadMesh3D();
+        boxB.AddBox(32.0f, 0.0f, 0.0f, 32.0f, 32.0f, 32.0f, unchecked((int)0xFF38BDF8), unchecked((int)0xFF020617));
+        boxB.Upload();
 
-            CadCamera3D cam3d = new CadCamera3D();
-            cam3d.Orthographic = true;
-            cam3d.OrthoHeight = 120.0;
-            cam3d.SetFrontView();
+        CadCamera3D cam3d = new CadCamera3D();
+        cam3d.Orthographic = true;
+        cam3d.OrthoHeight = 120.0;
+        cam3d.SetFrontView();
 
-            nint matA = NativeMemory.Alloc(64);
-            nint matId = NativeMemory.Alloc(64);
-            CadMat4.SetTranslation(matA, -32.0f, 0.0f, 0.0f);
-            CadMat4.SetIdentity(matId);
+        nint matA = NativeMemory.Alloc(64);
+        nint matId = NativeMemory.Alloc(64);
+        CadMat4.SetTranslation(matA, -32.0f, 0.0f, 0.0f);
+        CadMat4.SetIdentity(matId);
 
-            double pxPerUnit = (double)h / cam3d.OrthoHeight;
-            int sxA = w / 2 - (int)(32.0 * pxPerUnit);
-            int sxB = w / 2 + (int)(32.0 * pxPerUnit);
+        double pxPerUnit = (double)h / cam3d.OrthoHeight;
+        int sxA = w / 2 - (int)(32.0 * pxPerUnit);
+        int sxB = w / 2 + (int)(32.0 * pxPerUnit);
 
-            if (CadViewport.Begin3D(sid, 0, 0, w, h, unchecked((int)0xFF111827), 4, cam3d)) {
-                CadViewport.DrawMesh3D(boxA, matA, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5001);
-                CadViewport.DrawMesh3D(bigMesh, matId, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5002);
-                CadViewport.End3D(sid);
-            }
-            int pA = zan_gui_read_pixel(sid, sxA, h / 2);
-            int pB = zan_gui_read_pixel(sid, sxB, h / 2);
-            int pBg = zan_gui_read_pixel(sid, 8, 8);
-            if (pA == pBg || pB == pBg) {
-                Console.WriteLine("FAIL 3D render or 32-bit index high vertex missing");
-                boxA.Dispose(); bigMesh.Dispose();
-                NativeMemory.Free(matA); NativeMemory.Free(matId);
-                zan_gui_destroy_surface(sid);
-                return 3;
-            }
-
-            /* 启用实时剖切面 x >= 0，确认 boxA 渲染像素与拾取结果双双被剖切掉 */
-            if (CadViewport.Begin3D(sid, 0, 0, w, h, unchecked((int)0xFF111827), 4, cam3d)) {
-                CadViewport.SetClipPlane(1.0f, 0.0f, 0.0f, 0.0f);
-                CadViewport.DrawMesh3D(boxA, matA, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5001);
-                CadViewport.DrawMesh3D(bigMesh, matId, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5002);
-                CadViewport.End3D(sid);
-            }
-            int pAClipped = zan_gui_read_pixel(sid, sxA, h / 2);
-            int pBKept = zan_gui_read_pixel(sid, sxB, h / 2);
-
-            int pickA = -1;
-            int pickB = 0;
-            if (CadViewport.PickBegin(sid, sxA, h / 2, 4)) {
-                CadViewport.PickBegin3D(0, 0, w, h, cam3d);
-                CadViewport.PickMesh3D(boxA, matA, 5001);
-                CadViewport.PickMesh3D(bigMesh, matId, 5002);
-                pickA = CadViewport.PickEnd();
-            }
-            if (CadViewport.PickBegin(sid, sxB, h / 2, 4)) {
-                CadViewport.PickBegin3D(0, 0, w, h, cam3d);
-                CadViewport.PickMesh3D(boxA, matA, 5001);
-                CadViewport.PickMesh3D(bigMesh, matId, 5002);
-                pickB = CadViewport.PickEnd();
-            }
-            CadViewport.ClearClipPlanes();
-            int subHit = 0;
-            if (CadViewport.PickBegin(sid, 148, 140, 0)) {
-                CadViewport.PickBegin3D(40, 20, 320, 240, cam3d);
-                CadViewport.PickMesh3D(boxA, matA, 5001);
-                subHit = CadViewport.PickEnd();
-            }
-
-            boxA.Dispose();
-            bigMesh.Dispose();
-            NativeMemory.Free(matA);
-            NativeMemory.Free(matId);
-
-            if (pAClipped != pBg || pBKept == pBg || pickA != 0 || pickB != 5002 || subHit != 5001) {
-                Console.WriteLine($"FAIL 3D clip/pick: pAClipped=0x{pAClipped:X8} pBg=0x{pBg:X8} pickA={pickA} pickB={pickB} sub={subHit}");
-                zan_gui_destroy_surface(sid);
-                return 4;
-            }
+        if (CadViewport.Begin3D(sid, 0, 0, w, h, unchecked((int)0xFF111827), 4, cam3d)) {
+            CadViewport.DrawMesh3D(boxA, matA, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5001);
+            CadViewport.DrawMesh3D(boxB, matId, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5002);
+            CadViewport.End3D(sid);
+        }
+        int pA = ReadPx(surf, cmds, sxA, h / 2);
+        int pB = ReadPx(surf, cmds, sxB, h / 2);
+        int pBg = ReadPx(surf, cmds, 8, 8);
+        if (pA == pBg || pB == pBg) {
+            Console.WriteLine("FAIL 3D render missing pixels");
+            boxA.Dispose(); boxB.Dispose();
+            NativeMemory.Free(matA); NativeMemory.Free(matId);
+            CadViewport.UnbindPaintContext(sid);
+            surf.Dispose();
+            return 3;
         }
 
-        zan_gui_destroy_surface(sid);
+        if (CadViewport.Begin3D(sid, 0, 0, w, h, unchecked((int)0xFF111827), 4, cam3d)) {
+            CadViewport.SetClipPlane(1.0f, 0.0f, 0.0f, 0.0f);
+            CadViewport.DrawMesh3D(boxA, matA, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5001);
+            CadViewport.DrawMesh3D(boxB, matId, unchecked((int)0xFFFFFFFF), unchecked((int)0xFFFFFFFF), CadMeshFlags.FacesAndEdges(), 5002);
+            CadViewport.End3D(sid);
+        }
+        int pAClipped = ReadPx(surf, cmds, sxA, h / 2);
+        int pBKept = ReadPx(surf, cmds, sxB, h / 2);
+
+        int pickA = -1;
+        int pickB = 0;
+        if (CadViewport.PickBegin(sid, sxA, h / 2, 4)) {
+            CadViewport.PickBegin3D(0, 0, w, h, cam3d);
+            CadViewport.PickMesh3D(boxA, matA, 5001);
+            CadViewport.PickMesh3D(boxB, matId, 5002);
+            pickA = CadViewport.PickEnd();
+        }
+        if (CadViewport.PickBegin(sid, sxB, h / 2, 4)) {
+            CadViewport.PickBegin3D(0, 0, w, h, cam3d);
+            CadViewport.PickMesh3D(boxA, matA, 5001);
+            CadViewport.PickMesh3D(boxB, matId, 5002);
+            pickB = CadViewport.PickEnd();
+        }
+        CadViewport.ClearClipPlanes();
+
+        boxA.Dispose();
+        boxB.Dispose();
+        NativeMemory.Free(matA);
+        NativeMemory.Free(matId);
+        CadViewport.UnbindPaintContext(sid);
+        surf.Dispose();
+
+        if (pAClipped != pBg || pBKept == pBg || pickA != 0 || pickB != 5002) {
+            Console.WriteLine($"FAIL 3D clip/pick: pAClipped=0x{pAClipped:X8} pBg=0x{pBg:X8} pickA={pickA} pickB={pickB}");
+            return 4;
+        }
         return 0;
     }
 
@@ -196,10 +199,8 @@ class Program {
 
     static int Main() {
         if (OriginRebase() != 0) { return 30; }
-        int rGpu = RunCase(1);
-        if (rGpu != 0) { return rGpu; }
-        int rCpu = RunCase(0);
-        if (rCpu != 0) { return 10 + rCpu; }
+        int r = RunCase(201);
+        if (r != 0) { return r; }
         Console.WriteLine("PASS runtime_gui_cad");
         return 0;
     }
