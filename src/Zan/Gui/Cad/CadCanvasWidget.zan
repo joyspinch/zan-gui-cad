@@ -69,7 +69,7 @@ public class CadCanvasWidget : CustomWidget {
         this.lastX = localX;
         this.lastY = localY;
         if (this.Is3DMode) {
-            this.Controller3D.PointerDown(button, (modifiers & 1) != 0, (double)localX, (double)localY);
+            this.Controller3D.PointerDown(button, (modifiers & Zan.Gui.Native.NativeEvent.ModShift) != 0, (double)localX, (double)localY);
         }
     }
 
