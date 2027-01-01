@@ -43,7 +43,7 @@ public class CadCanvasWidget : CustomWidget {
     public int SurfaceId() { return this.surfaceId; }
 
     public override int MeasureHeight(int maxWidthPx, int scale) {
-        return this.PreferredHeight * scale / 100;
+        return PixelGrid.Scale(this.PreferredHeight, scale);
     }
 
     public CadCanvasWidget AddLayer2D(CadLayer2D layer) {
@@ -146,7 +146,7 @@ public class CadCanvasWidget : CustomWidget {
         }
 
         CadGlBridge.UnbindPaintContext(this.surfaceId);
-        ctx.BorderRoundRect(x, y, w, h, 4, theme.SurfaceBorder);
+        ctx.BorderRoundRect(x, y, w, h, PixelGrid.Scale(4, scale), theme.SurfaceBorder);
         ctx.ResetClip();
     }
 }
